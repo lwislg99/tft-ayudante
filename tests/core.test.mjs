@@ -149,3 +149,19 @@ test('fabricar un objeto con dos componentes iguales pide dos', () => {
   assert.equal(core.canCraft(model, twin.id, { [twin.recipe[0]]: 1 }), false);
   assert.equal(core.canCraft(model, twin.id, { [twin.recipe[0]]: 2 }), true);
 });
+
+test('mejoras al subir de nivel: de 8 a 10, con piezas nuevas y sin deshacer la comp', () => {
+  let ten = 0;
+  for (const c of model.comps.slice(0, 20)) {
+    for (const p of core.latePlan(model, c, details[c.id])) {
+      assert.ok(p.level > c.units.length && p.level <= 10);
+      for (const b of p.boards) {
+        assert.ok(b.add.length && b.drop.length <= 2 && b.count >= 3 && b.avg >= 1 && b.avg <= 8);
+        assert.ok(b.units.length <= p.level && b.units.length >= p.level - 1);
+        assert.deepEqual([...c.units.filter((u) => !b.drop.includes(u)), ...b.add].sort(), [...b.units].sort());
+      }
+      if (p.level === 10) ten++;
+    }
+  }
+  assert.ok(ten >= 15, `solo ${ten} de 20 comps con recomendación a nivel 10`);
+});

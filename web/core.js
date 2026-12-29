@@ -296,8 +296,10 @@ export function placeUnits(model, unitIds, positioning) {
 export function earlyBoards(model, details, level) {
   const map = new Map();
   for (const comp of model.comps) {
-    for (const o of details[comp.id]?.early_options?.[level] || []) {
-      const ids = listOf(o.unit_list, '&').filter((u) => model.units[u]?.playable);
+    // Hasta nivel 7 la fuente da tableros de paso; de 8 a 10, tableros finales.
+    const rows = level <= 7 ? details[comp.id]?.early_options?.[level] : details[comp.id]?.options?.[level];
+    for (const o of rows || []) {
+      const ids = uniq(listOf(o.unit_list || o.units_list, '&')).filter((u) => model.units[u]);
       if (ids.length < level - 1) continue;
       const key = [...ids].sort().join('&');
       const e = map.get(key) || { units: ids, count: 0, sum: 0, win: 0, leads: {} };
@@ -567,6 +569,37 @@ export function transitionPlan(model, comp, detail, state) {
   });
   return steps;
 }
+
+// Qué cambia en la comp al subir por encima de su tamaño (hasta nivel 10),
+// según los tableros con los que ha acabado la gente a ese nivel.
+export function lateBoards(model, comp, detail, level, limit = 3) {
+  const map = new Map();
+  for (const o of detail?.options?.[level] || []) {
+    const units = uniq(listOf(o.units_list, '&')).filter((u) => model.units[u]);
+    const add = units.filter((u) => !comp.units.includes(u));
+    const drop = comp.units.filter((u) => !units.includes(u));
+    // Tibbers o el Barón ocupan dos huecos, así que puede faltar una pieza.
+    if (units.length < level - 1 || !add.length || drop.length > 2) continue;
+    const key = [...units].sort().join('&');
+    const e = map.get(key) || { units, add, drop, count: 0, sum: 0 };
+    e.count += o.count;
+    e.sum += o.avg * o.count;
+    map.set(key, e);
+  }
+  const all = [...map.values()];
+  const n = all.reduce((s, b) => s + b.count, 0);
+  if (!n) return [];
+  // Con pocas partidas, el puesto se acerca a la media del nivel; y se prefiere
+  // lo que menos obliga a cambiar.
+  const mean = all.reduce((s, b) => s + b.sum, 0) / n;
+  const had = new Set(activeTraits(model, comp.units.map((id) => ({ id, star: 2 }))).filter((t) => t.active).map((t) => `${t.id}${t.active.min}`));
+  return all.map((b) => ({ ...b, avg: b.sum / b.count, score: (b.sum + mean * 40) / (b.count + 40) + b.drop.length * 0.25 }))
+    .sort((a, b) => a.score - b.score).slice(0, limit)
+    .map((b) => ({ ...b, gains: activeTraits(model, b.units.map((id) => ({ id, star: 2 }))).filter((t) => t.active && t.active.style !== 6 && !had.has(`${t.id}${t.active.min}`)).map((t) => ({ id: t.id, min: t.active.min, style: t.active.style })) }));
+}
+// Niveles por encima de la comp de los que hay algo que recomendar.
+export const latePlan = (model, comp, detail, limit) =>
+  [8, 9, 10].filter((l) => l > comp.units.length).map((level) => ({ level, boards: lateBoards(model, comp, detail, level, limit) })).filter((x) => x.boards.length);
 
 // Los niveles de la fuente llegan como fase-ronda en la que se alcanzan.
 export const levelCurve = (detail) =>

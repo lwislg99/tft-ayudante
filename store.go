@@ -140,8 +140,11 @@ func keepKeys(keys ...string) func([]byte) ([]byte, error) {
 		out := map[string]json.RawMessage{}
 		for _, k := range keys {
 			if v, ok := full.Results[k]; ok {
-				if k == "itemNames" {
+				switch k {
+				case "itemNames":
 					v = onlyEmblems(v)
+				case "options":
+					v = lateOptions(v)
 				}
 				out[k] = v
 			}
@@ -160,6 +163,30 @@ func onlyEmblems(raw json.RawMessage) json.RawMessage {
 	for _, it := range all {
 		if name, _ := it["itemNames"].(string); strings.HasSuffix(name, "_Emblem") {
 			kept = append(kept, it)
+		}
+	}
+	b, _ := json.Marshal(kept)
+	return b
+}
+
+// lateOptions deja los tableros de nivel 8 a 10 vistos al menos 3 veces. La
+// fuente los repite por combinación de atributos; se juntan en la interfaz.
+func lateOptions(raw json.RawMessage) json.RawMessage {
+	type board struct {
+		Units string  `json:"units_list"`
+		Avg   float64 `json:"avg"`
+		Count int     `json:"count"`
+	}
+	var all map[string][]board
+	if json.Unmarshal(raw, &all) != nil {
+		return json.RawMessage("{}")
+	}
+	kept := map[string][]board{}
+	for _, level := range []string{"8", "9", "10"} {
+		for _, b := range all[level] {
+			if b.Count >= 3 {
+				kept[level] = append(kept[level], b)
+			}
 		}
 	}
 	b, _ := json.Marshal(kept)
@@ -190,8 +217,8 @@ func (s *store) serveData(w http.ResponseWriter, r *http.Request) {
 		data, saved, stale, err = s.cached("data/"+name, lookupURL+name, 12*time.Hour, 40*mb, validJSON)
 	case len(parts) == 3 && parts[0] == "detail" && reID.MatchString(parts[1]) && reID.MatchString(parts[2]):
 		url := compsAPI + "comp_details?comp=" + parts[2] + "&cluster_id=" + parts[1]
-		data, saved, stale, err = s.cached("data/detail-v3/"+parts[1]+"/"+parts[2]+".json", url, 6*time.Hour, 20*mb,
-			keepKeys("early_options", "levels", "positioning", "final_levels", "rerolls", "unit_stats", "itemNames"))
+		data, saved, stale, err = s.cached("data/detail-v4/"+parts[1]+"/"+parts[2]+".json", url, 6*time.Hour, 20*mb,
+			keepKeys("early_options", "levels", "positioning", "final_levels", "rerolls", "unit_stats", "itemNames", "options"))
 	default:
 		http.NotFound(w, r)
 		return

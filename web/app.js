@@ -211,11 +211,23 @@ const buildsHTML = (c) => c.builds.map((b) => `<div class="row">${unit(b.unit, {
   return `<span>${itemImg(i, 30)}${r ? `<span class="muted" style="gap:2px">= ${itemImg(r[0], 20)}${itemImg(r[1], 20)}</span>` : ''}</span>`;
 }).join('')}</div></div>`).join('');
 const curveHTML = (d) => core.levelCurve(d).map((l) => `<span class="tr" style="padding-left:7px">Nivel ${l.level}: ${l.at}</span>`).join('');
+// Qué meter si se sube por encima del tamaño de la comp.
+function lateHTML(c, detail, state) {
+  const have = new Set((state.units || []).map((u) => u.id));
+  const plan = core.latePlan(M, c, detail).filter((p) => p.level >= Math.min(10, state.level || 0));
+  if (!detail || c.units.length >= 10) return '';
+  const no10 = plan.some((p) => p.level === 10) ? '' : '<p class="small muted">Casi nadie llega a nivel 10 con esta comp: no hay partidas suficientes para recomendarte qué meter.</p>';
+  if (!plan.length) return `<h3 style="margin-top:12px">Si subes de nivel</h3>${no10}`;
+  const names = (ids) => esc(ids.map((u) => M.units[u].name).join(', '));
+  return `<h3 style="margin-top:12px">Si subes de nivel</h3><p class="small muted">Qué añadir a la comp final, según con qué ha acabado mejor la gente.</p><div class="steps">${plan.map((p) => `<div class="step late"><b>Nivel ${p.level}</b><div class="stack" style="gap:9px">${p.boards.map((b) => `<div class="lateopt"><div class="units">${b.add.map((u) => unit(u, { size: 36, noName: true, cls: have.has(u) ? 'have' : '' })).join('')}</div>
+      <span class="small"><span class="good">Añade ${names(b.add)}</span>${b.drop.length ? ` <span class="bad">· Quita ${names(b.drop)}</span>` : ''}<br><span class="muted">puesto medio ${dec(b.avg, 1)} · ${b.count.toLocaleString('es')} partidas${b.count < 30 ? ' (pocas)' : ''}${b.gains.length ? ` · activa ${b.gains.slice(0, 2).map((t) => `${t.min} ${esc(M.traits[t.id].name)}`).join(' y ')}` : ''}</span></span>
+      <button class="btn small" data-act="codeIds" data-ids="${b.units.join(',')}" aria-label="Copiar código con ${names(b.add)}">Copiar</button></div>`).join('')}</div></div>`).join('')}</div>${no10}`;
+}
 function stepsHTML(c, detail, state) {
   const steps = core.transitionPlan(M, c, detail, state);
   return `<div class="steps">${steps.map((s) => `<div class="step"><b>${s.final ? 'Comp final' : `Nivel ${s.level}`}${s.win ? `<br><span class="small muted" style="font-weight:400">gana ${pct(s.win)} de rondas</span>` : ''}</b>
     <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, comp: c.id, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
-    <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>`;
+    <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>${lateHTML(c, detail, state)}`;
 }
 const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="${IMG}augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
 // Emblemas y aumentos que pide la comp.
@@ -306,12 +318,12 @@ function drawRecs() {
   const owned = new Set(G.units.map((u) => u.id));
   const recs = core.recommend(M, details, G, 6);
   let now = '';
-  if (owned.size && G.level <= 7) {
-    const boards = core.earlyBoards(M, details, Math.max(4, G.level)).filter((b) => b.count >= 150)
+  if (owned.size) {
+    const boards = core.earlyBoards(M, details, Math.max(4, G.level)).filter((b) => b.count >= (G.level > 7 ? 20 : 150))
       .map((b) => ({ ...b, have: b.units.filter((u) => owned.has(u)).length }))
       .sort((a, b) => b.have - a.have || a.avg - b.avg);
     const top = core.distinctBoards(boards, 3).filter((b) => b.have);
-    if (top.length) now = `<div class="panel stack"><h2>Qué poner ahora (nivel ${Math.max(4, G.level)})</h2><div class="steps">${top.map((b) => `<div class="step"><b>${b.have} de ${b.units.length}<br><span class="small muted" style="font-weight:400">gana ${pct(b.win)} de rondas</span></b><div class="units">${b.units.map((u) => unit(u, { size: 42, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</div></div>`).join('')}</div></div>`;
+    if (top.length) now = `<div class="panel stack"><h2>Qué poner ahora (nivel ${Math.max(4, G.level)})</h2><div class="steps">${top.map((b) => `<div class="step"><b>${b.have} de ${b.units.length}<br><span class="small muted" style="font-weight:400">${b.win ? `gana ${pct(b.win)} de rondas` : `puesto medio ${dec(b.avg, 1)}`}</span></b><div class="units">${b.units.map((u) => unit(u, { size: 42, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</div></div>`).join('')}</div></div>`;
   }
   $('#recs').innerHTML = `<div id="ai" class="panel stack">${aiHTML()}</div><div class="head" style="margin:0"><div><h1>${empty ? 'Las mejores comps para empezar' : 'A qué puedes transicionar'}</h1><p>${empty ? 'Añade tus campeones y objetos a la izquierda y la lista se adaptará a lo que tienes.' : core.evidence(M, G) < 0.45 ? 'Aún es pronto para decidirte: juega el tablero más fuerte que puedas y guarda componentes. Por ahora pesa más lo buena que es cada comp que lo que llevas.' : 'Según las copias de tus campeones clave, tus objetos, tu nivel y lo fuerte que está cada comp. En verde lo que ya tienes, apagado lo que falta.'}</p></div><span id="progress" class="small muted">${progressText()}</span></div>
     ${now}${recs.map((r, i) => recHTML(r, owned, empty, i === 0)).join('')}`;
@@ -409,6 +421,7 @@ function aiPayload() {
       claves: r.core.map((k) => ({ campeon: n(k.id), copias: k.copies, copias_necesarias: k.need, estrellas_objetivo: k.goal, puesto_medio_por_estrellas: k.impact, probabilidad_gastando_todo_el_oro_ahora: k.chance === null ? undefined : Math.round(k.chance * 100) / 100 })),
       donde_se_tira: core.rollLevels(details[r.comp.id]).map((x) => `nivel ${x.level}: ${Math.round(x.rolls)} tiradas de media`),
       emblemas: core.compNeeds(M, r.comp, details[r.comp.id]).emblems.map((e) => ({ nombre: it(e.item), imprescindible: e.must, porcentaje_de_partidas: e.rate === null ? undefined : Math.round(Math.min(1, e.rate) * 100), en: e.unit ? n(e.unit) : undefined, receta: M.items[e.item].recipe?.map(it) || 'no se fabrica' })),
+      mejoras_al_subir_de_nivel: core.latePlan(M, r.comp, details[r.comp.id], 2).map((p) => ({ nivel: p.level, opciones: p.boards.map((b) => ({ entra: b.add.map(n), sale: b.drop.map(n), puesto_medio: Math.round(b.avg * 100) / 100, partidas: b.count })) })),
       planes_b: core.pivots(M, r.comp, G, 3).map((p) => ({ comp: p.comp.name, tier: p.comp.tier, campeones_en_comun: p.units.map(n), objetos_en_comun: p.items.map(it) })),
       niveles: core.levelCurve(details[r.comp.id]).map((l) => `nivel ${l.level} en ${l.at}`),
       camino: core.transitionPlan(M, r.comp, details[r.comp.id], G).map((s) => ({ nivel: s.level, tablero: s.units.map(n), rondas_ganadas: s.win ? Math.round(s.win * 100) / 100 : undefined })),
@@ -533,7 +546,7 @@ function drawAugments() {
 // ---------- Ventana flotante (siempre encima) ----------
 // Dos pestañas: «Apuntar» (la partida) y «Guía» (la comp fijada).
 let pipTab = 'entry';
-const PIP_ACTS = new Set(['code', 'pip', 'pipTab', 'level', 'addUnit', 'star', 'rmUnit', 'addItem', 'rmItem']);
+const PIP_ACTS = new Set(['code', 'pip', 'pipTab', 'level', 'addUnit', 'star', 'rmUnit', 'addItem', 'rmItem', 'codeIds']);
 async function openPip(tab, id) {
   pipTab = tab;
   if (id) { S.pin = id; save('pin', id); }
@@ -562,8 +575,8 @@ function setupPip(doc) {
   doc.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (!b || !PIP_ACTS.has(b.dataset.act)) return;
-    if (b.dataset.act !== 'code') return ACTS[b.dataset.act](b.dataset);
-    copyCode(M.comps.find((c) => c.id === b.dataset.id).units, pipWin).then((ok) => { if (ok) b.textContent = 'Copiado'; });
+    if (!b.dataset.act.startsWith('code')) return ACTS[b.dataset.act](b.dataset);
+    copyCode(b.dataset.ids?.split(',') || M.comps.find((c) => c.id === b.dataset.id).units, pipWin).then((ok) => { if (ok) b.textContent = 'Copiado'; });
   });
   doc.addEventListener('input', (e) => {
     const k = e.target.dataset.extra;
@@ -604,7 +617,7 @@ function pipRecs() {
   const G = S.game;
   const owned = new Set(G.units.map((u) => u.id));
   if (!owned.size && !Object.keys(G.items).length) return '<p class="small muted">Apunta lo que tienes y aquí saldrá a qué comps puedes ir.</p>';
-  const board = G.level > 7 ? null : core.earlyBoards(M, details, Math.max(4, G.level)).filter((b) => b.count >= 150)
+  const board = core.earlyBoards(M, details, Math.max(4, G.level)).filter((b) => b.count >= (G.level > 7 ? 20 : 150))
     .map((b) => ({ ...b, have: b.units.filter((u) => owned.has(u)).length })).sort((a, b) => b.have - a.have || a.avg - b.avg)[0];
   return `${board?.have ? `<h3>Qué poner ahora</h3><div class="units">${board.units.map((u) => unit(u, { size: 38, noName: true, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</div>` : ''}
     <h3>A qué puedes ir</h3>${core.recommend(M, details, G, 4).map((r) => {

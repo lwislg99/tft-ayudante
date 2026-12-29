@@ -2,7 +2,7 @@
 const COMPS = 'https://api-hc.metatft.com/tft-comps-api/';
 const LOOKUPS = 'https://data.metatft.com/lookups/';
 const MIN = 60e3;
-const STORE = 'tft-datos-1';
+const STORE = 'tft-datos-2';
 
 const json = (v, headers) => new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json', ...headers } });
 const fail = (text, status = 502) => new Response(text, { status });
@@ -25,11 +25,13 @@ async function cached(url, ttl, trim) {
     return new Response(await hit.text(), { headers: { 'X-Stale': '1', 'X-Saved-At': new Date(Date.now() - age).toISOString() } });
   }
 }
-const KEEP = ['early_options', 'levels', 'positioning', 'final_levels', 'rerolls', 'unit_stats', 'itemNames'];
+const KEEP = ['early_options', 'levels', 'positioning', 'final_levels', 'rerolls', 'unit_stats', 'itemNames', 'options'];
 function trimDetail({ results }) {
   if (!results) throw new Error('el origen no devolvió resultados');
   const out = Object.fromEntries(KEEP.filter((k) => k in results).map((k) => [k, results[k]]));
   out.itemNames = (out.itemNames || []).filter((i) => i.itemNames.endsWith('_Emblem'));
+  out.options = Object.fromEntries(['8', '9', '10'].map((l) => [l, (out.options?.[l] || []).filter((b) => b.count >= 3)
+    .map(({ units_list, avg, count }) => ({ units_list, avg, count }))]));
   return out;
 }
 async function data(path, refresh) {
@@ -42,6 +44,7 @@ async function data(path, refresh) {
 }
 // Lo de hace más de una semana ya no sirve.
 (async () => {
+  for (const k of await caches.keys()) if (k.startsWith('tft-datos-') && k !== STORE) await caches.delete(k);
   const box = await caches.open(STORE);
   for (const req of await box.keys()) {
     const r = await box.match(req);
