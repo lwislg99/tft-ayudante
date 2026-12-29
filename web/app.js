@@ -18,7 +18,7 @@ const pct = (n, d = 0) => `${dec(n * 100, d)} %`;
 // ---------- Estado guardado en este equipo ----------
 const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-const newGame = () => ({ units: [], items: {}, level: 4, hero: '', extra: {} });
+const newGame = () => ({ units: [], items: {}, level: 4, hero: '', extra: {}, augs: [] });
 const S = {
   view: load('view', 'comps'),
   lang: load('lang', 'es_es'),
@@ -312,7 +312,8 @@ function gamePicks() {
   const q = core.normalizeText(S.search.game || '');
   return `<div class="picks">${playable().filter((u) => !q || core.normalizeText(u.name).includes(q)).map((u) => unit(u.id, { size: 36, noName: true, act: 'addUnit' })).join('') || '<span class="muted">Ningún campeón se llama así.</span>'}</div>`;
 }
-function drawRecs() {
+function drawRecs() { keepFocus(paintRecs); }
+function paintRecs() {
   const G = S.game;
   const empty = !G.units.length && !Object.keys(G.items).length;
   const owned = new Set(G.units.map((u) => u.id));
@@ -367,7 +368,13 @@ function setGame() {
   if (S.view === 'game' && M) drawGame();
   drawPip();
 }
-function drawGame() { const y = $('.side')?.scrollTop || 0; VIEWS.game(); $('.side').scrollTop = y; }
+function drawGame() {
+  const y = $('.side')?.scrollTop || 0;
+  const r = $('#recs')?.scrollTop || 0;
+  keepFocus(() => VIEWS.game());
+  $('.side').scrollTop = y;
+  $('#recs').scrollTop = r;
+}
 
 // ---------- Claude ----------
 const AI = { cfg: null, busy: false, setup: false, result: null, error: '' };
@@ -377,6 +384,17 @@ async function aiConfig(change) {
   if (!r.ok) throw new Error((await r.text()).trim());
   AI.cfg = await r.json();
 }
+const QUICK = ['¿Subo de nivel o tiro?', '¿A quién le pongo los objetos?', 'Quiero asegurar top 4', 'Quiero ir a ganar'];
+const myAugs = () => [...(S.game.hero ? [S.game.hero] : []), ...(S.game.augs || [])].map((id) => M.augments.find((a) => a.id === id)).filter(Boolean);
+function augMatches() {
+  const q = core.normalizeText(S.search.aug || '');
+  if (q.length < 2) return [];
+  const mine = new Set(myAugs().map((a) => a.id));
+  const at = (a) => core.normalizeText(a.name).indexOf(q);
+  return M.augments.filter((a) => at(a) >= 0 && !mine.has(a.id)).sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name)).slice(0, 8);
+}
+const augPicks = () => augMatches().map((a) => `<button class="btn small" data-act="addAug" data-id="${esc(a.id)}" data-tip="a:${esc(a.id)}">${augImg(a.id, 24)}${esc(a.name)}</button>`).join('')
+  || (core.normalizeText(S.search.aug || '').length > 1 ? '<span class="muted small">Ningún aumento se llama así.</span>' : '');
 function aiHTML() {
   const x = (S.game.extra ||= {});
   if (!AI.cfg) return '<h2>Pregunta a Claude</h2>';
@@ -388,16 +406,30 @@ function aiHTML() {
   }
   const r = AI.result;
   return `<div class="row"><h2>Pregunta a Claude</h2><span style="margin-left:auto" class="row"><label class="sr" for="aimodel">Modelo</label><select id="aimodel">${AI.cfg.models.map((m) => `<option value="${m.id}" ${m.id === AI.cfg.model ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select><button class="btn" data-act="aiSetup">Clave</button></span></div>
-    <form id="aiform" class="row" style="align-items:end">${extraField('aumentos', 'Aumentos', 'Los que llevas', 220)}
-      <label class="small muted" style="flex:1;min-width:220px">Pregunta (opcional)<br><input type="text" data-extra="pregunta" value="${esc(x.pregunta || '')}" placeholder="¿Subo a 7 o tiro ahora?" style="width:100%;color:var(--text)"></label>
+    ${S.game.units.length ? `<div><h3>Tus estrellas</h3><p class="small muted">Pulsa un campeón para ponerlo a 2★ o 3★.</p><div class="chips">${S.game.units.map((u, i) => `<button class="btn small" data-act="star" data-i="${i}" aria-label="${esc(M.units[u.id].name)}, ${u.star} estrellas. Cambiar">${img('champions', u.id, 'mini', '')}${esc(M.units[u.id].name)} <span class="stars">${'★'.repeat(u.star)}</span></button>`).join('')}</div></div>` : ''}
+    <div class="stack" style="gap:6px"><label for="augq"><h3>Aumentos que has cogido</h3></label>
+      ${myAugs().length ? `<div class="chips">${myAugs().map((a) => `<button class="btn small" data-act="rmAug" data-id="${esc(a.id)}" data-tip="a:${esc(a.id)}" aria-label="Quitar ${esc(a.name)}">${augImg(a.id, 24)}${esc(a.name)} ×</button>`).join('')}</div>` : ''}
+      <input id="augq" type="search" data-input="aug" autocomplete="off" placeholder="Escribe el nombre del aumento" value="${esc(S.search.aug || '')}"><div id="augpicks" class="chips">${augPicks()}</div></div>
+    <form id="aiform" class="stack" style="gap:7px"><label for="aitext"><h3>Cuéntale algo a Claude (opcional)</h3></label>
+      <textarea id="aitext" data-extra="pregunta" rows="3" maxlength="800" placeholder="Ej.: hay dos jugando Draven, no quiero hacer reroll. ¿Subo a 7 o tiro ahora?">${esc(x.pregunta || '')}</textarea>
+      <div class="chips">${QUICK.map((q) => `<button type="button" class="btn small" data-act="quick" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
       <button class="btn main" ${AI.busy ? 'disabled' : ''}>${AI.busy ? 'Claude está pensando…' : 'Analizar mi partida'}</button></form>
     ${AI.error ? `<p class="bad">${esc(AI.error)}</p>` : ''}
     ${r ? `<p><b>${esc(r.answer.resumen)}</b></p><p><b>Esta ronda:</b> ${esc(r.answer.jugada)}</p><div class="steps">${(r.answer.opciones || []).map((o) => { const c = M.comps.find((k) => k.id === o.comp_id); return c ? `<div class="step" style="grid-template-columns:minmax(0,1fr)"><div class="row">${badge(c.tier)}<h3>${esc(c.name)}</h3><span style="margin-left:auto" class="row">${compActs(c)}<button class="btn" data-act="open" data-id="${c.id}">Ver guía</button><button class="btn" data-act="pip" data-id="${c.id}">Ventana flotante</button></span></div>
       <div class="units">${compUnits(c, { size: 38, noName: true, owned: new Set(S.game.units.map((u) => u.id)) })}</div><p>${esc(o.por_que)}</p><p><b>Objetos:</b> ${esc(o.objetos)}</p><p><b>Tiradas y niveles:</b> ${esc(o.tiradas)}</p><p><b>Transición:</b> ${esc(o.transicion)}</p><p><b>Si no sale:</b> ${esc(o.plan_b)}</p></div>` : ''; }).join('')}</div>
       <p class="small muted">${esc(r.model)} · esta consulta ha costado unos ${dec(r.cost, 3)} $${r.key === aiKey() ? '' : ' · Has cambiado tu partida desde esta respuesta: vuelve a analizar'}</p>` : ''}`;
 }
-const aiKey = () => JSON.stringify([S.game.units, S.game.items, S.game.level, S.game.hero, S.game.extra]);
-function drawAI() { const el = $('#ai'); if (el) el.innerHTML = aiHTML(); }
+const aiKey = () => JSON.stringify([S.game.units, S.game.items, S.game.level, S.game.hero, S.game.extra, S.game.augs]);
+function drawAI() { const el = $('#ai'); if (el) keepFocus(() => { el.innerHTML = aiHTML(); }); }
+// Redibujar no debe cortar a quien está escribiendo en el panel de Claude.
+function keepFocus(draw) {
+  const a = document.activeElement;
+  const id = ['augq', 'aitext'].includes(a?.id) ? a.id : '';
+  const pos = id && [a.selectionStart, a.selectionEnd];
+  draw();
+  const el = id && document.getElementById(id);
+  if (el) { el.focus({ preventScroll: true }); el.setSelectionRange(...pos); }
+}
 function aiPayload() {
   const G = S.game;
   const n = (u) => M.units[u].name;
@@ -407,7 +439,8 @@ function aiPayload() {
       nivel: G.level, campeones: G.units.map((u) => ({ nombre: n(u.id), estrellas: u.star, coste: M.units[u.id].cost })),
       objetos: Object.entries(G.items).map(([i, c]) => ({ nombre: it(i), cantidad: c })),
       informacion_para_decidir: Math.round(core.evidence(M, G) * 100) / 100,
-      aumento_heroico: G.hero ? heroes().get(G.hero) : undefined, ...Object.fromEntries(Object.entries(G.extra || {}).filter(([, v]) => v)),
+      aumentos: myAugs().map((a) => ({ nombre: a.name, efecto: a.desc.slice(0, 400), atributos: a.traits.map((t) => M.traits[t]?.name).filter(Boolean), heroico: a.hero || undefined })),
+      ...Object.fromEntries(['ronda', 'oro', 'vida'].filter((k) => G.extra?.[k]).map((k) => [k, G.extra[k]])), mensaje: G.extra?.pregunta?.trim() || undefined,
     },
     objetos_que_puede_fabricar: craftables().filter((i) => { const b = { ...G.items }; return i.recipe.every((c) => b[c]-- > 0); }).map((i) => ({ nombre: i.name, receta: i.recipe.map(it), efecto: i.desc.slice(0, 220) })),
     tienda: M.set === core.ODDS_SET ? { porcentaje_por_coste_1_a_5: Object.fromEntries([G.level, G.level + 1, G.level + 2].filter(core.shopOdds).map((l) => [`nivel ${l}`, core.shopOdds(l)])), oro_maximo_para_subir: core.goldToLevel(G.level), copias_por_campeon: 'coste 1: 30, 2: 25, 3: 18, 4: 10, 5: 9' } : undefined,
@@ -417,6 +450,7 @@ function aiPayload() {
       atributos: r.comp.traits.map((t) => `${t.min} ${M.traits[t.id].name}`),
       objetos: r.comp.builds.map((b) => ({ campeon: n(b.unit), objetos: b.items.map((i) => ({ nombre: it(i), receta: M.items[i]?.recipe?.map(it) })) })),
       puede_fabricar_ya: r.itemPlan.craft.map((x) => `${it(x.item)} para ${n(x.unit)}`),
+      aumentos_del_jugador_que_encajan: myAugs().filter((a) => a.id === r.comp.hero || a.traits.some((t) => r.comp.traits.some((x) => x.id === t))).map((a) => a.name),
       avisos: r.notes.map((x) => x.text),
       claves: r.core.map((k) => ({ campeon: n(k.id), copias: k.copies, copias_necesarias: k.need, estrellas_objetivo: k.goal, puesto_medio_por_estrellas: k.impact, probabilidad_gastando_todo_el_oro_ahora: k.chance === null ? undefined : Math.round(k.chance * 100) / 100 })),
       donde_se_tira: core.rollLevels(details[r.comp.id]).map((x) => `nivel ${x.level}: ${Math.round(x.rolls)} tiradas de media`),
@@ -430,7 +464,7 @@ function aiPayload() {
 }
 async function askClaude() {
   if (AI.busy) return;
-  if (!S.game.units.length && !Object.keys(S.game.items).length) { AI.error = 'Añade primero algún campeón u objeto en «Tu partida».'; return drawAI(); }
+  if (!S.game.units.length && !Object.keys(S.game.items).length && !myAugs().length && !S.game.extra?.pregunta?.trim()) { AI.error = 'Añade algún campeón, objeto o aumento, o escríbele algo a Claude.'; return drawAI(); }
   AI.busy = true; AI.error = '';
   const key = aiKey();
   drawAI();
@@ -774,6 +808,23 @@ const ACTS = {
   // Partida
   newGame: () => { AI.result = null; AI.error = ''; S.game = newGame(); S.search.game = ''; setGame(); },
   level: (d) => { S.game.level = Number(d.n); setGame(); },
+  addAug: (d) => {
+    if (d.id.endsWith('_HeroAugment')) S.game.hero = d.id;
+    else S.game.augs = [...(S.game.augs || []), d.id];
+    S.search.aug = '';
+    setGame();
+  },
+  rmAug: (d) => {
+    if (S.game.hero === d.id) S.game.hero = '';
+    S.game.augs = (S.game.augs || []).filter((a) => a !== d.id);
+    setGame();
+  },
+  quick: (d) => {
+    const x = (S.game.extra ||= {});
+    if (!(x.pregunta || '').includes(d.q)) x.pregunta = [x.pregunta?.trim(), d.q].filter(Boolean).join(' ').slice(0, 800);
+    save('game', S.game);
+    drawAI();
+  },
   addUnit: (d) => { S.game.units.push({ id: d.id, star: 1 }); setGame(); },
   star: (d) => { const u = S.game.units[d.i]; u.star = (u.star % 3) + 1; setGame(); },
   rmUnit: (d) => { S.game.units.splice(d.i, 1); setGame(); },
@@ -848,9 +899,11 @@ document.addEventListener('input', (e) => {
   if (!k) return;
   if (k === 'comps') { S.filter.q = e.target.value; return drawComps(); }
   S.search[k] = e.target.value;
+  if (k === 'aug') { $('#augpicks').innerHTML = augPicks(); return; }
   ({ units: drawUnits, items: drawItems, augments: drawAugments, game: () => { $('#gpicks').innerHTML = gamePicks(); }, builder: () => { $('#bpicks').innerHTML = builderPicks(); } })[k]();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'augq') { e.preventDefault(); const a = augMatches()[0]; if (a) ACTS.addAug({ id: a.id }); return; }
   if (e.key !== 'Enter' || !['game', 'builder'].includes(e.target.dataset?.input)) return;
   const k = e.target.dataset.input;
   const first = $(k === 'game' ? '#gpicks [data-act]' : '#bpicks [data-act]');

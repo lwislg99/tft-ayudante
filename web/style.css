@@ -203,3 +203,8 @@ body.pip #tip .ability { display: none; }
   .game > .side { padding: 10px; gap: 9px; } .side h2 { font-size: 16px; } #gpicks { max-height: 124px; overflow-y: auto; } .rec, .game .panel { padding: 10px; }
   #recs > #ai:has(#keyform) { order: 9; } dialog { width: calc(100vw - 16px); max-height: calc(100dvh - 12px); } .dlg { padding: 12px; gap: 10px; } #toast { bottom: 12px; } .foot { padding: 8px; }
 }
+
+/* Panel de Claude */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips .btn { display: inline-flex; align-items: center; gap: 6px; text-align: left; } .chips img { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; } .chips .stars { color: var(--accent); }
+#ai textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; } #augq { width: 100%; max-width: 420px; }
+@media (pointer: coarse) { #ai textarea { font-size: 16px; } }
