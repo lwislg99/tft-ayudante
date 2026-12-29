@@ -223,6 +223,26 @@ export function craftsWith(model, component) {
     .map((i) => ({ item: i.id, other: i.recipe[0] === component ? i.recipe[1] : i.recipe[0] }));
 }
 
+// Comprueba si con lo que se lleva suelto se puede fabricar un objeto.
+export function canCraft(model, item, owned) {
+  const r = model.items[item]?.recipe;
+  if (!r) return false;
+  const bag = { ...owned };
+  return r.every((c) => (bag[c] || 0) > 0 && bag[c]-- > 0);
+}
+
+// Objetos para un campeón: los tres que lleva en una comp (la indicada o la
+// mejor en la que carga objetos) y otros que también le van bien.
+export function unitItems(model, id, compId) {
+  const has = (c) => c.builds.find((b) => b.unit === id && b.items.some((i) => model.items[i] && !model.items[i].component));
+  const comps = model.comps.filter(has);
+  const comp = comps.find((c) => c.id === compId) || comps.find((c) => c.games >= 1500 && !c.hero) || comps[0] || null;
+  const whole = (i) => model.items[i] && !model.items[i].component; // la fuente a veces cuela componentes sueltos
+  const best = (model.units[id]?.bestItems || []).filter(whole);
+  const build = comp ? has(comp).items.filter(whole) : best.slice(0, 3);
+  return { comp, build, others: best.filter((i) => !build.includes(i)).slice(0, 5) };
+}
+
 // ---------- Qué necesita una comp además de sus campeones ----------
 // Emblema clave: se usa en la mitad de las partidas o más; imprescindible, en
 // el 80 % o más. Por debajo del 10 %
@@ -504,11 +524,9 @@ export function recommend(model, details, state, limit = 6) {
       notes.push({ bad: true, text: `${locked.map((c) => model.units[c.id].name).join(' y ')} hay que desbloquearlo: ${model.units[locked[0].id].unlock}` });
     }
     for (const e of compNeeds(model, comp, detail).emblems.filter((x) => x.key && !state.items?.[x.item])) {
-      const bag = { ...state.items };
-      const recipe = model.items[e.item].recipe;
-      const canCraft = Boolean(recipe && recipe.every((c) => bag[c]-- > 0));
-      if (!canCraft) score *= e.must ? 0.9 : 0.96;
-      notes.push({ bad: !canCraft, text: canCraft ? `Puedes fabricar su ${model.items[e.item].name}` : `${e.must ? 'Casi siempre se juega' : 'Suele jugarse'} con ${model.items[e.item].name} y aún no lo tienes` });
+      const craftable = canCraft(model, e.item, state.items);
+      if (!craftable) score *= e.must ? 0.9 : 0.96;
+      notes.push({ bad: !craftable, text: craftable ? `Puedes fabricar su ${model.items[e.item].name}` : `${e.must ? 'Casi siempre se juega' : 'Suele jugarse'} con ${model.items[e.item].name} y aún no lo tienes` });
     }
     if (comp.hero) {
       if (state.hero === comp.hero) { score = Math.min(1, score * 1.2 + 0.05); notes.push({ text: `Usa tu aumento «${comp.heroName}»` }); }

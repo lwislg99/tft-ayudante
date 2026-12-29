@@ -3,7 +3,6 @@ import * as core from './core.js';
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
 const dialog = $('#dialog');
-const tip = $('#tip');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dec = (n, d = 2) => Number(n).toFixed(d).replace('.', ',');
 const pct = (n, d = 0) => `${dec(n * 100, d)} %`;
@@ -101,13 +100,13 @@ const itemImg = (id, size) => `<img class="it" ${size ? `style="--s:${size}px"` 
 function unit(id, o = {}) {
   const u = M.units[id];
   const tag = o.act ? 'button' : 'span';
-  return `<${tag} class="u ${costCls(id)} ${o.cls || ''}" style="--s:${o.size || 48}px" data-tip="u:${esc(id)}" ${o.act ? `data-act="${o.act}" data-id="${esc(id)}" ${o.drag ? 'draggable="true"' : ''}` : ''}>
+  return `<${tag} class="u ${costCls(id)} ${o.cls || ''}" style="--s:${o.size || 48}px" data-tip="u:${esc(id)}${o.comp ? `|${o.comp}` : ''}" ${o.act ? `data-act="${o.act}" data-id="${esc(id)}" ${o.drag ? 'draggable="true"' : ''}` : ''}>
     ${o.star > 1 ? `<span class="st" aria-label="${o.star} estrellas">${'★'.repeat(o.star)}</span>` : ''}${img('champions', id, 'p', u.name)}
     ${o.items ? `<span class="its">${o.items.map((i) => itemImg(i, 17)).join('')}</span>` : ''}
     ${o.noName ? '' : `<span class="nm">${esc(u.name)}</span>`}</${tag}>`;
 }
 const compUnits = (c, o = {}) => c.units.map((u) => unit(u, {
-  size: o.size, noName: o.noName,
+  size: o.size, noName: o.noName, comp: c.id,
   star: c.stars.includes(u) ? 3 : 0,
   items: c.builds.find((b) => b.unit === u)?.items || [],
   cls: o.owned ? (o.owned.has(u) ? 'have' : 'miss') : '',
@@ -193,13 +192,13 @@ const boardHTML = (cells, o = {}) => `<div class="board" ${o.size ? `style="--h:
   const inner = b ? `${b.star > 1 ? `<span class="st">${'★'.repeat(b.star)}</span>` : ''}<span class="shape">${img('champions', b.id, '', M.units[b.id].name)}</span><span class="its">${(b.items || []).map((i2) => itemImg(i2, 19)).join('')}</span>` : '<span class="shape"></span>';
   return o.edit
     ? `<button class="hex ${b ? costCls(b.id) : ''} ${S.sel === cell ? 'sel' : ''}" data-act="hex" data-cell="${cell}" ${b ? `draggable="true" data-tip="u:${b.id}"` : `aria-label="Casilla ${cell}"`}>${inner}</button>`
-    : `<span class="hex ${b ? `${costCls(b.id)}" data-tip="u:${b.id}` : ''}">${inner}</span>`;
+    : `<span class="hex ${b ? `${costCls(b.id)}" data-tip="u:${b.id}${o.comp ? `|${o.comp}` : ''}` : ''}">${inner}</span>`;
 }).join('')}</div>`).join('')}</div>`;
 const compBoard = (c, detail) => {
   const place = core.placeUnits(M, c.units, detail?.positioning);
   return Object.fromEntries(Object.entries(place).map(([id, cell]) => [cell, { id, star: c.stars.includes(id) ? 3 : 1, items: [...(c.builds.find((b) => b.unit === id)?.items || [])] }]));
 };
-const buildsHTML = (c) => c.builds.map((b) => `<div class="row">${unit(b.unit, { size: 38, noName: true })}<div class="craft">${b.items.map((i) => {
+const buildsHTML = (c) => c.builds.map((b) => `<div class="row">${unit(b.unit, { size: 38, noName: true, comp: c.id })}<div class="craft">${b.items.map((i) => {
   const r = M.items[i]?.recipe;
   return `<span>${itemImg(i, 30)}${r ? `<span class="muted" style="gap:2px">= ${itemImg(r[0], 20)}${itemImg(r[1], 20)}</span>` : ''}</span>`;
 }).join('')}</div></div>`).join('');
@@ -207,7 +206,7 @@ const curveHTML = (d) => core.levelCurve(d).map((l) => `<span class="tr" style="
 function stepsHTML(c, detail, state) {
   const steps = core.transitionPlan(M, c, detail, state);
   return `<div class="steps">${steps.map((s) => `<div class="step"><b>${s.final ? 'Comp final' : `Nivel ${s.level}`}${s.win ? `<br><span class="small muted" style="font-weight:400">gana ${pct(s.win)} de rondas</span>` : ''}</b>
-    <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
+    <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, comp: c.id, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
     <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>`;
 }
 const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="/img/augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
@@ -228,7 +227,7 @@ function needsHTML(c, d) {
 const unlocksHTML = (c) => c.units.filter((u) => M.units[u].unlock).map((u) => `<li><b>${esc(M.units[u].name)}</b>: ${esc(M.units[u].unlock)}</li>`).join('');
 
 // Cuerpo de la guía: lo comparten la ventana y el desplegable.
-const guideHTML = (c, d, ready) => `<div class="cols"><div class="stack"><h3>Colocación más habitual</h3><p class="small muted">La fila de arriba es la primera línea.</p><div class="boardwrap">${boardHTML(compBoard(c, d), { size: 58 })}</div>
+const guideHTML = (c, d, ready) => `<div class="cols"><div class="stack"><h3>Colocación más habitual</h3><p class="small muted">La fila de arriba es la primera línea.</p><div class="boardwrap">${boardHTML(compBoard(c, d), { size: 58, comp: c.id })}</div>
         <h3>Cuándo subir de nivel</h3><div class="traits">${d ? curveHTML(d) : 'Cargando…'}</div>
         ${unlocksHTML(c) ? `<h3>Campeones que hay que desbloquear</h3><ul style="margin:0;padding-left:18px">${unlocksHTML(c)}</ul>` : ''}</div>
       <div class="stack"><h3>Objetos</h3>${buildsHTML(c)}${needsHTML(c, d)}<h3>Cómo llegar</h3>${d ? stepsHTML(c, d, { units: [], level: 4 }) : `<p class="muted">${ready ? 'No hay datos de transición ahora mismo.' : 'Cargando…'}</p>`}</div></div>`;
@@ -267,10 +266,10 @@ const heroes = () => M.comps.filter((c) => c.hero).reduce((m, c) => m.set(c.hero
 
 VIEWS.game = () => {
   const G = S.game;
-  main.innerHTML = `<div class="game"><aside class="panel side stack"><div class="row"><h2>Tu partida</h2><button class="btn" data-act="newGame" style="margin-left:auto">Partida nueva</button></div>
-    <div><h3 id="lv">Nivel</h3><div class="lvl" role="group" aria-labelledby="lv">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-act="level" data-n="${n}" aria-pressed="${G.level === n}">${n}</button>`).join('')}</div></div>
+  main.innerHTML = `<div class="game"><aside class="panel side stack"><div class="row"><h2>Tu partida</h2><button class="btn" data-act="pipEntry" style="margin-left:auto">Ventana flotante</button><button class="btn" data-act="newGame">Partida nueva</button></div>
+    <div><h3 id="lv">Nivel</h3>${levelHTML()}</div>
     <div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 66)}${extraField('oro', 'Oro', '30', 62)}${extraField('vida', 'Vida', '78', 62)}</div>
-    <div class="stack" style="gap:6px"><h3>Tus campeones</h3><div class="owned">${G.units.map((u, i) => `<span style="position:relative">${unit(u.id, { size: 44, star: u.star, act: 'star' }).replace('data-id=', `data-i="${i}" data-id=`)}<button class="x" data-act="rmUnit" data-i="${i}" aria-label="Quitar ${esc(M.units[u.id].name)}">×</button></span>`).join('') || '<span class="muted small">Añade los que tengas en mesa y banquillo. Pulsa uno añadido para cambiar sus estrellas.</span>'}</div>
+    <div class="stack" style="gap:6px"><h3>Tus campeones</h3>${ownedHTML()}
       <label class="sr" for="gq">Añadir campeón</label><input id="gq" type="search" data-input="game" placeholder="Escribe un campeón y pulsa Intro" value="${esc(S.search.game || '')}">
       <div id="gpicks">${gamePicks()}</div></div>
     <div class="stack" style="gap:6px"><h3>Tus objetos</h3><p class="small muted">Clic para sumar, clic derecho para restar.</p><div class="picks">${components().map((i) => itemPick(i.id, 36)).join('')}</div>
@@ -281,6 +280,8 @@ VIEWS.game = () => {
   if ($('#hero')) $('#hero').onchange = (e) => { G.hero = e.target.value; save('game', G); drawRecs(); };
   drawRecs();
 };
+const levelHTML = () => `<div class="lvl" role="group" aria-labelledby="lv">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-act="level" data-n="${n}" aria-pressed="${S.game.level === n}">${n}</button>`).join('')}</div>`;
+const ownedHTML = () => `<div class="owned">${S.game.units.map((u, i) => `<span style="position:relative">${unit(u.id, { size: 44, star: u.star, act: 'star' }).replace('data-id=', `data-i="${i}" data-id=`)}<button class="x" data-act="rmUnit" data-i="${i}" aria-label="Quitar ${esc(M.units[u.id].name)}">×</button></span>`).join('') || '<span class="muted small">Añade los que tengas en mesa y banquillo. Pulsa uno añadido para cambiar sus estrellas.</span>'}</div>`;
 const extraField = (k, label, ph, w) => `<label class="small muted">${label}<br><input type="text" data-extra="${k}" value="${esc(S.game.extra?.[k] || '')}" placeholder="${ph}" style="width:${w}px;color:var(--text)"></label>`;
 const itemPick = (id, size) => `<button class="pick" data-act="addItem" data-id="${id}" aria-label="${esc(M.items[id].name)}: ${S.game.items[id] || 0}">${itemImg(id, size)}${S.game.items[id] ? `<span class="n">${S.game.items[id]}</span>` : ''}</button>`;
 function gamePicks() {
@@ -336,7 +337,13 @@ const pivotHTML = (c) => {
   const ps = core.pivots(M, c, S.game);
   return ps.length ? `<div class="stack" style="gap:5px"><span class="small muted">Si no te salen las piezas, con lo mismo puedes ir a</span>${ps.map((p) => `<div class="row small">${badge(p.comp.tier)}<button class="btn small" data-act="open" data-id="${p.comp.id}">${esc(p.comp.name)}</button><span class="muted">aprovecha</span>${p.units.slice(0, 5).map((u) => unit(u, { size: 26, noName: true })).join('')}${p.items.slice(0, 5).map((i) => itemImg(i, 22)).join('')}</div>`).join('')}</div>` : '';
 };
-function setGame() { save('game', S.game); const y = $('.side')?.scrollTop || 0; VIEWS.game(); $('.side').scrollTop = y; }
+// La partida se puede apuntar desde la página o desde la ventana flotante.
+function setGame() {
+  save('game', S.game);
+  if (S.view === 'game' && M) drawGame();
+  drawPip();
+}
+function drawGame() { const y = $('.side')?.scrollTop || 0; VIEWS.game(); $('.side').scrollTop = y; }
 
 // ---------- Claude ----------
 const AI = { cfg: null, busy: false, setup: false, result: null, error: '' };
@@ -420,7 +427,7 @@ document.addEventListener('submit', async (e) => {
   drawAI();
 });
 document.addEventListener('change', async (e) => {
-  if (e.target.dataset.extra === 'oro') return drawRecs();
+  if (e.target.dataset.extra === 'oro') { drawRecs(); return drawPip(); }
   if (e.target.id !== 'aimodel') return;
   try { await aiConfig({ model: e.target.value }); } catch (err) { AI.error = err.message; drawAI(); }
 });
@@ -512,34 +519,114 @@ function drawAugments() {
 }
 
 // ---------- Ventana flotante (siempre encima) ----------
-async function openPip(id) {
-  S.pin = id;
-  save('pin', id);
-  if (pipWin && !pipWin.closed) { drawPip(); return; }
-  if (!('documentPictureInPicture' in window)) return toast('La ventana flotante necesita Chrome o Edge');
-  try { pipWin = await documentPictureInPicture.requestWindow({ width: 440, height: 620 }); } catch { return toast('El navegador no ha dejado abrir la ventana flotante'); }
-  const link = pipWin.document.createElement('link');
+// Dos pestañas: «Apuntar» (la partida) y «Guía» (la comp fijada).
+let pipTab = 'entry';
+const PIP_ACTS = new Set(['code', 'pip', 'pipTab', 'level', 'addUnit', 'star', 'rmUnit', 'addItem', 'rmItem']);
+async function openPip(tab, id) {
+  pipTab = tab;
+  if (id) { S.pin = id; save('pin', id); }
+  if (!pipWin || pipWin.closed) {
+    if (!('documentPictureInPicture' in window)) return toast('La ventana flotante necesita Chrome o Edge');
+    try { pipWin = await documentPictureInPicture.requestWindow({ width: 440, height: 680 }); } catch { return toast('El navegador no ha dejado abrir la ventana flotante'); }
+    setupPip(pipWin.document);
+  }
+  drawPip(true);
+  if (tab === 'guide' && S.pin && !details[S.pin]) { await detailOf(S.pin); drawPip(); }
+}
+function setupPip(doc) {
+  const link = doc.createElement('link');
   link.rel = 'stylesheet';
   link.href = new URL('style.css', location.href);
-  pipWin.document.head.append(link);
-  pipWin.document.body.className = 'pip';
-  pipWin.document.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act=code]');
-    if (b) copyCode(M.comps.find((c) => c.id === b.dataset.id).units, pipWin).then((ok) => { if (ok) b.textContent = 'Copiado'; });
+  // Las imágenes usan rutas relativas al servidor local.
+  const base = doc.createElement('base');
+  base.href = `${location.origin}/`;
+  doc.head.append(base, link);
+  doc.documentElement.lang = 'es';
+  doc.title = 'TFT Ayudante';
+  doc.body.className = 'pip';
+  doc.body.innerHTML = '<div id="proot"></div><div id="tip" popover="manual" role="tooltip"></div>';
+  bindTips(doc);
+  doc.addEventListener('contextmenu', onContext);
+  doc.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b || !PIP_ACTS.has(b.dataset.act)) return;
+    if (b.dataset.act !== 'code') return ACTS[b.dataset.act](b.dataset);
+    copyCode(M.comps.find((c) => c.id === b.dataset.id).units, pipWin).then((ok) => { if (ok) b.textContent = 'Copiado'; });
   });
-  drawPip();
-  await detailOf(id);
-  drawPip();
+  doc.addEventListener('input', (e) => {
+    const k = e.target.dataset.extra;
+    if (k) { (S.game.extra ||= {})[k] = e.target.value; save('game', S.game); }
+    if (e.target.id === 'pq') { pipQuery = e.target.value; doc.querySelector('#ppicks').innerHTML = pipPicks(); }
+  });
+  doc.addEventListener('change', (e) => {
+    if (!e.target.dataset.extra) return;
+    // Solo la lista de abajo: rehacer todo se comería el clic que ha quitado el foco.
+    doc.querySelector('#precs').innerHTML = pipRecs();
+    if (S.view === 'game') drawGame();
+  });
+  doc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target.id !== 'pq' || !pipQuery) return;
+    const first = doc.querySelector('#ppicks [data-act]');
+    if (!first) return;
+    pipQuery = '';
+    ACTS.addUnit(first.dataset);
+  });
 }
-function drawPip() {
-  if (!pipWin || pipWin.closed || !M) return;
+let pipQuery = '';
+function pipPicks() {
+  const q = core.normalizeText(pipQuery);
+  return playable().filter((u) => !q || core.normalizeText(u.name).includes(q)).map((u) => unit(u.id, { size: 34, noName: true, act: 'addUnit' })).join('') || '<span class="muted small">Ningún campeón se llama así.</span>';
+}
+function pipEntryHTML() {
+  const mine = Object.entries(S.game.items).filter(([i]) => M.items[i]);
+  return `${levelHTML()}<div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 62)}${extraField('oro', 'Oro', '30', 58)}${extraField('vida', 'Vida', '78', 58)}</div>
+    ${ownedHTML()}
+    <label class="sr" for="pq">Añadir campeón</label><input id="pq" type="search" placeholder="Escribe un campeón y pulsa Intro" value="${esc(pipQuery)}" autocomplete="off">
+    <div id="ppicks" class="picks">${pipPicks()}</div>
+    <div class="picks">${components().map((i) => itemPick(i.id, 34)).join('')}</div>
+    <details id="pfull" ${pipFull ? 'open' : ''}><summary>Objetos completos</summary><div class="picks" style="margin-top:6px">${craftables().map((i) => itemPick(i.id, 28)).join('')}</div></details>
+    ${mine.length ? `<div class="row small"><span class="muted">Llevas (pulsa para quitar)</span>${mine.map(([i, n]) => `<button class="pick" data-act="rmItem" data-id="${i}" aria-label="Quitar ${esc(M.items[i].name)}">${itemImg(i, 28)}<span class="n">${n}</span></button>`).join('')}</div>` : ''}
+    <div id="precs" class="stack">${pipRecs()}</div>`;
+}
+let pipFull = false;
+function pipRecs() {
+  const G = S.game;
+  const owned = new Set(G.units.map((u) => u.id));
+  if (!owned.size && !Object.keys(G.items).length) return '<p class="small muted">Apunta lo que tienes y aquí saldrá a qué comps puedes ir.</p>';
+  const board = G.level > 7 ? null : core.earlyBoards(M, details, Math.max(4, G.level)).filter((b) => b.count >= 150)
+    .map((b) => ({ ...b, have: b.units.filter((u) => owned.has(u)).length })).sort((a, b) => b.have - a.have || a.avg - b.avg)[0];
+  return `${board?.have ? `<h3>Qué poner ahora</h3><div class="units">${board.units.map((u) => unit(u, { size: 38, noName: true, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</div>` : ''}
+    <h3>A qué puedes ir</h3>${core.recommend(M, details, G, 4).map((r) => {
+      const c = r.comp;
+      const warn = r.notes.find((n) => n.bad);
+      return `<article class="prec"><div class="row">${badge(c.tier)}<b>${esc(c.name)}</b><button class="btn small" data-act="pip" data-id="${c.id}" style="margin-left:auto">Ver guía</button></div>
+        <span class="small">${verdict(r.score, r)}</span><div class="units">${compUnits(c, { size: 34, noName: true, owned })}</div>
+        ${r.itemPlan.craft.length ? `<div class="craft">${r.itemPlan.craft.slice(0, 2).map((x) => `<span class="good">${itemImg(x.item, 22)}Fabrica ${esc(M.items[x.item].name)} para ${esc(M.units[x.unit].name)}</span>`).join('')}</div>` : ''}
+        ${warn ? `<span class="small bad">${esc(warn.text)}</span>` : ''}</article>`;
+    }).join('')}`;
+}
+function pipGuideHTML() {
   const c = M.comps.find((x) => x.id === S.pin);
-  if (!c) return;
+  if (!c) return '<p class="muted">Elige una comp con «Ver guía» en la pestaña Apuntar.</p>';
   const d = details[c.id];
-  const base = location.origin;
-  pipWin.document.title = c.name;
-  pipWin.document.body.innerHTML = `<div class="row">${badge(c.tier)}<h2>${esc(c.name)}</h2></div><div class="row"><span class="muted small">${esc(c.style)}</span>${compActs(c)}</div>
-    <div class="units">${compUnits(c, { size: 44 })}</div><div class="traits">${curveHTML(d)}</div>${buildsHTML(c)}${needsHTML(c, d)}${boardHTML(compBoard(c, d), { size: 50 })}${d ? stepsHTML(c, d, S.game) : ''}`.replaceAll('src="/img/', `src="${base}/img/`).replaceAll('loading="lazy"', '');
+  return `<div class="row">${badge(c.tier)}<h2>${esc(c.name)}</h2></div><div class="row"><span class="muted small">${esc(c.style)}</span>${compActs(c)}</div>
+    <div class="units">${compUnits(c, { size: 44 })}</div><div class="traits">${curveHTML(d)}</div>${buildsHTML(c)}${needsHTML(c, d)}${boardHTML(compBoard(c, d), { size: 50, comp: c.id })}${d ? stepsHTML(c, d, S.game) : ''}`;
+}
+// Redibuja sin perder el foco del buscador ni la posición; «top» vuelve arriba.
+function drawPip(top) {
+  if (!pipWin || pipWin.closed || !M) return;
+  const doc = pipWin.document;
+  const at = (sel) => doc.querySelector(sel)?.scrollTop || 0;
+  const [y, py, focus] = [pipWin.scrollY, at('#ppicks'), doc.activeElement?.id];
+  hideTip(doc);
+  const tab = (id, name) => `<button data-act="pipTab" data-tab="${id}" aria-pressed="${pipTab === id}">${name}</button>`;
+  doc.querySelector('#proot').innerHTML = `<div class="ptabs">${tab('entry', 'Apuntar')}${tab('guide', 'Guía')}</div>${pipTab === 'guide' ? pipGuideHTML() : pipEntryHTML()}`;
+  const full = doc.querySelector('#pfull');
+  if (full) full.ontoggle = () => { pipFull = full.open; };
+  if (focus === 'pq') doc.querySelector('#pq')?.focus({ preventScroll: true });
+  const picks = doc.querySelector('#ppicks');
+  if (picks) picks.scrollTop = py;
+  pipWin.scrollTo(0, top === true ? 0 : y);
 }
 
 // ---------- Información al pasar el ratón ----------
@@ -547,8 +634,17 @@ function tipHTML(key) {
   const kind = key[0];
   const id = key.slice(2);
   if (kind === 'u') {
-    const u = M.units[id];
-    return `<b>${esc(u.name)}</b> <span class="muted">coste ${u.cost}</span><div class="muted">${u.traits.map((t) => esc(M.traits[t]?.name || '')).filter(Boolean).join(' · ')}</div>${u.unlock ? `<div>Se desbloquea: ${esc(u.unlock)}</div>` : ''}${u.ability ? `<div class="pre"><b>${esc(u.ability.name)}</b>\n${esc(u.ability.desc.slice(0, 420))}</div>` : ''}`;
+    const [uid, compId] = id.split('|');
+    const u = M.units[uid];
+    const it = core.unitItems(M, uid, compId);
+    const line = (i) => {
+      const r = M.items[i]?.recipe;
+      return `<span>${itemImg(i, 26)}${esc(M.items[i]?.name)}${r ? `<span class="muted">= ${itemImg(r[0], 18)}${itemImg(r[1], 18)}</span>` : ''}${core.canCraft(M, i, S.game.items) ? '<span class="good">puedes fabricarlo</span>' : ''}</span>`;
+    };
+    return `<b>${esc(u.name)}</b> <span class="muted">coste ${u.cost}</span><div class="muted">${u.traits.map((t) => esc(M.traits[t]?.name || '')).filter(Boolean).join(' · ')}</div>${u.unlock ? `<div>Se desbloquea: ${esc(u.unlock)}</div>` : ''}
+      ${it.build.length ? `<div class="makes"><span class="muted">Mejores objetos${it.comp ? ` (en ${esc(it.comp.name)})` : ''}</span>${it.build.map(line).join('')}</div>` : ''}
+      ${it.others.length ? `<div class="makes"><span class="muted">También le van bien</span><span>${it.others.map((i) => itemImg(i, 26)).join('')}</span></div>` : ''}
+      ${u.ability ? `<div class="pre ability"><b>${esc(u.ability.name)}</b>\n${esc(u.ability.desc.length > 260 ? `${u.ability.desc.slice(0, 260).trimEnd()}…` : u.ability.desc)}</div>` : ''}`;
   }
   if (kind === 'i') {
     const i = M.items[id];
@@ -568,24 +664,39 @@ function tipHTML(key) {
   return `<b>${esc(t.name)}</b><div class="pre">${esc(t.desc)}</div>${t.levels.map((l) => (l.desc ? `<div>${esc(l.desc)}</div>` : '')).join('')}`;
 }
 function showTip(el) {
-  if (!M || !tip.showPopover) return;
+  const doc = el.ownerDocument;
+  const tip = doc.querySelector('#tip');
+  if (!M || !tip?.showPopover) return;
   const html = tipHTML(el.dataset.tip);
   if (!html) return;
   tip.innerHTML = html;
   // Se cierra y se reabre para quedar por encima de un diálogo abierto.
-  hideTip();
+  hideTip(doc);
   tip.showPopover();
+  const { innerWidth: w, innerHeight: h } = doc.defaultView;
   const r = el.getBoundingClientRect();
   const t = tip.getBoundingClientRect();
-  tip.style.left = `${Math.max(8, Math.min(innerWidth - t.width - 8, r.left + r.width / 2 - t.width / 2))}px`;
-  tip.style.top = `${r.top - t.height - 8 > 8 ? r.top - t.height - 8 : Math.min(innerHeight - t.height - 8, r.bottom + 8)}px`;
+  tip.style.left = `${Math.max(8, Math.min(w - t.width - 8, r.left + r.width / 2 - t.width / 2))}px`;
+  // Encima o debajo; si no cabe en ninguno, a un lado para no tapar lo señalado.
+  if (r.top - t.height - 8 > 8) tip.style.top = `${r.top - t.height - 8}px`;
+  else if (r.bottom + 8 + t.height < h) tip.style.top = `${r.bottom + 8}px`;
+  else {
+    tip.style.top = `${Math.max(8, Math.min(h - t.height - 8, r.top))}px`;
+    if (r.right + 8 + t.width < w) tip.style.left = `${r.right + 8}px`;
+    else if (r.left - 8 - t.width > 0) tip.style.left = `${r.left - 8 - t.width}px`;
+  }
 }
-function hideTip() { if (tip.matches(':popover-open')) tip.hidePopover(); }
-document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else hideTip(); });
-document.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-tip]') || e.target.querySelector?.(':scope > [data-tip]'); if (el && e.target.matches(':focus-visible')) showTip(el); });
-document.addEventListener('focusout', hideTip);
-document.addEventListener('scroll', hideTip, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip(); });
+function hideTip(doc = document) { const tip = doc.querySelector('#tip'); if (tip?.matches(':popover-open')) tip.hidePopover(); }
+function bindTips(doc) {
+  const hide = () => hideTip(doc);
+  doc.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else hide(); });
+  doc.documentElement.addEventListener('pointerleave', hide);
+  doc.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-tip]') || e.target.querySelector?.(':scope > [data-tip]'); if (el && e.target.matches(':focus-visible')) showTip(el); });
+  doc.addEventListener('focusout', hide);
+  doc.addEventListener('scroll', hide, true);
+  doc.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+}
+bindTips(document);
 
 // ---------- Acciones ----------
 const ACTS = {
@@ -595,7 +706,9 @@ const ACTS = {
   close: () => dialog.close(),
   code: (d) => copyCode(M.comps.find((c) => c.id === d.id).units),
   codeIds: (d) => copyCode(d.ids.split(',')),
-  pip: (d) => openPip(d.id),
+  pip: (d) => openPip('guide', d.id),
+  pipEntry: () => openPip('entry'),
+  pipTab: (d) => { pipTab = d.tab; drawPip(true); },
   toBuilder: async (d) => {
     const c = M.comps.find((x) => x.id === d.id);
     if (Object.keys(S.board).length && !confirm('Se reemplazará el equipo que tienes en el creador. ¿Continuar?')) return;
@@ -613,6 +726,7 @@ const ACTS = {
   addUnit: (d) => { S.game.units.push({ id: d.id, star: 1 }); setGame(); },
   star: (d) => { const u = S.game.units[d.i]; u.star = (u.star % 3) + 1; setGame(); },
   rmUnit: (d) => { S.game.units.splice(d.i, 1); setGame(); },
+  rmItem: (d) => { const it = S.game.items; if (it[d.id] > 1) it[d.id]--; else delete it[d.id]; setGame(); },
   addItem: (d) => { S.game.items[d.id] = (S.game.items[d.id] || 0) + 1; setGame(); },
   earlyLevel: (d) => { S.earlyLevel = Number(d.n); VIEWS.early(); },
   useEarly: (d) => {
@@ -669,15 +783,13 @@ document.addEventListener('click', (e) => {
   const row = e.target.closest('.comp');
   if (row && !e.target.closest('.more, button, a') && !String(getSelection())) toggleComp(row.dataset.comp);
 });
-document.addEventListener('contextmenu', (e) => {
+function onContext(e) {
   const b = e.target.closest('[data-act=addItem],[data-act=star]');
   if (!b) return;
   e.preventDefault();
-  if (b.dataset.act === 'star') return ACTS.rmUnit(b.dataset);
-  const it = S.game.items;
-  if (it[b.dataset.id] > 1) it[b.dataset.id]--; else delete it[b.dataset.id];
-  setGame();
-});
+  ACTS[b.dataset.act === 'star' ? 'rmUnit' : 'rmItem'](b.dataset);
+}
+document.addEventListener('contextmenu', onContext);
 document.addEventListener('input', (e) => {
   if (e.target.dataset.extra) { S.game.extra[e.target.dataset.extra] = e.target.value; return save('game', S.game); }
   const k = e.target.dataset.input;
@@ -746,8 +858,10 @@ async function pollClient() {
     S.game = newGame();
     AI.result = null;
     save('game', S.game);
+    pipTab = 'entry';
     if (dialog.open) dialog.close();
     go('game');
+    drawPip(true);
     toast('Partida empezada: ve añadiendo lo que te salga');
   }
   phase = st.phase || 'off';

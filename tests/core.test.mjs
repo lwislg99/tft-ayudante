@@ -130,3 +130,22 @@ test('emblemas: los clave salen también sin el detalle, y nunca los que casi no
     assert.deepEqual(quick, full.filter((e) => e.key).map((e) => e.item), c.name);
   }
 });
+
+test('objetos de un campeón: usa la comp indicada y nunca repite ni propone componentes', () => {
+  for (const u of Object.values(model.units).filter((x) => x.playable)) {
+    const { build, others } = core.unitItems(model, u.id);
+    assert.ok(build.length, u.name);
+    for (const i of [...build, ...others]) assert.ok(model.items[i] && !model.items[i].component, i);
+    assert.ok(!others.some((i) => build.includes(i)));
+  }
+  for (const c of model.comps) for (const b of c.builds) {
+    const whole = b.items.filter((i) => !model.items[i].component);
+    if (whole.length) assert.deepEqual(core.unitItems(model, b.unit, c.id).build, whole);
+  }
+});
+
+test('fabricar un objeto con dos componentes iguales pide dos', () => {
+  const twin = Object.values(model.items).find((i) => i.recipe && i.recipe[0] === i.recipe[1]);
+  assert.equal(core.canCraft(model, twin.id, { [twin.recipe[0]]: 1 }), false);
+  assert.equal(core.canCraft(model, twin.id, { [twin.recipe[0]]: 2 }), true);
+});

@@ -16,7 +16,9 @@ Si Windows muestra un aviso azul: "Más información" > "Ejecutar de todas forma
   "Analizar mi partida" pregunta a Claude (hace falta una clave de la API, de pago).
 - Early: tableros para los primeros niveles y a qué comps llevan.
 - Creador: monta equipos, guárdalos y copia o pega códigos.
-- Ventana flotante: se queda encima del juego si TFT está en modo sin bordes.
+- Ventana flotante: se queda encima del juego si TFT está en modo sin bordes. En
+  «Apuntar» añades campeones, objetos, nivel y oro sin salir del juego y ves a qué
+  comps puedes ir; en «Guía» tienes la comp elegida. Necesita Chrome o Edge.
 
 Datos: MetaTFT. Se actualizan al abrir y cada hora.
 Programa: si hay una versión nueva sale un aviso arriba; pulsa «Actualizar programa».

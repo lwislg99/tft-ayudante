@@ -21,7 +21,7 @@ import (
 )
 
 // version sube con cada programa publicado (la compara con descarga/version.json).
-const version = "1.2.0"
+const version = "1.3.0"
 
 // updateBase es la carpeta pública con version.json y el .zip. Es variable solo
 // para poder probarlo; se cambia al compilar, nunca desde fuera del programa.

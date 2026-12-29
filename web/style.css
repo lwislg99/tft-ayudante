@@ -154,3 +154,10 @@ body.pip { min-height: 0; padding: 10px; gap: 10px; }
 #tip:has(.makes) { max-width: 360px; }
 .tiphead, .recipe, .recipe span, .makes span { display: flex; align-items: center; gap: 6px; } .recipe { flex-wrap: wrap; margin-top: 6px; } .makes { display: grid; gap: 3px; margin-top: 8px; }
 .need.soft { color: var(--muted); }
+
+/* Ventana flotante: apuntar la partida */
+#proot { display: grid; gap: 10px; } #proot > * { min-width: 0; } #ppicks { max-height: 122px; overflow-y: auto; overscroll-behavior: contain; }
+.ptabs { position: sticky; top: 0; z-index: 3; display: flex; gap: 4px; padding: 4px 0; background: var(--bg); } .ptabs button { flex: 1; padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); font-weight: 600; } .ptabs button[aria-pressed=true] { background: var(--accent); color: #1a1405; }
+.prec { display: grid; gap: 6px; padding: 10px; background: var(--panel); border-radius: 8px; }
+#tip { max-height: calc(100vh - 16px); overflow: hidden; }
+body.pip #tip .ability { display: none; }
