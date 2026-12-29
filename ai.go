@@ -21,15 +21,9 @@ import (
 type aiModel struct {
 	ID       string  `json:"id"`
 	Label    string  `json:"label"`
-	In       float64 `json:"-"`
-	Out      float64 `json:"-"`
-	Fallback bool    `json:"-"` // admite pasar a otro modelo si rechaza la petición
-}
-
-var aiModels = []aiModel{
-	{"claude-opus-5-6", "Opus 5.6 (el mejor)", 4, 20, true},
-	{"claude-sonnet-5-6", "Sonnet 5.6 (mitad de precio)", 2, 10, true},
-	{"claude-haiku-5-5", "Haiku 5.5 (el más barato)", 0.10, 0.50, false},
+	In       float64 `json:"in"`
+	Out      float64 `json:"out"`
+	Fallback bool    `json:"fallback"` // admite pasar a otro modelo si rechaza la petición
 }
 
 type aiConfig struct {
@@ -53,15 +47,15 @@ func newAI() *aiService {
 		json.Unmarshal(b, &a.cfg)
 	}
 	if modelByID(a.cfg.Model) == nil {
-		a.cfg.Model = aiModels[0].ID
+		a.cfg.Model = coach.Models[0].ID
 	}
 	return a
 }
 
 func modelByID(id string) *aiModel {
-	for i := range aiModels {
-		if aiModels[i].ID == id {
-			return &aiModels[i]
+	for i := range coach.Models {
+		if coach.Models[i].ID == id {
+			return &coach.Models[i]
 		}
 	}
 	return nil
@@ -111,55 +105,44 @@ func (a *aiService) serveConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	c := a.config()
-	writeJSON(w, map[string]any{"ready": c.Key != "" || hasEnvCredentials(), "saved": c.Key != "", "model": c.Model, "models": aiModels})
+	writeJSON(w, map[string]any{"ready": c.Key != "" || hasEnvCredentials(), "saved": c.Key != "", "model": c.Model, "models": coach.Models})
 }
 
 func hasEnvCredentials() bool {
 	return os.Getenv("ANTHROPIC_API_KEY") != "" || os.Getenv("ANTHROPIC_AUTH_TOKEN") != ""
 }
 
-const aiSystem = `Eres un entrenador de Teamfight Tactics de nivel Challenger. Ayudas a un jugador en mitad de una partida: lee rápido y con prisa, y quiere un criterio de verdad, no la comp que comparte un campeón con su mesa.
+// coach reúne modelos, instrucciones y formato de respuesta. Está en
+// web/coach.json porque la versión del móvil usa exactamente lo mismo.
+type coachFile struct {
+	Models []aiModel       `json:"models"`
+	System string          `json:"system"`
+	Schema json.RawMessage `json:"schema"`
+}
 
-Recibes un JSON con lo que ha apuntado (campeones y estrellas, objetos, nivel y, si los ha puesto, ronda, oro, vida, aumentos y una pregunta), la tienda y las comps candidatas con estadísticas actuales. Puesto medio más bajo es mejor. "valoracion" es una estimación automática que no mira vida, ronda, aumentos ni la pregunta: es un punto de partida, corrígela.
+var coach = func() (c coachFile) {
+	b, err := webFS.ReadFile("web/coach.json")
+	if err == nil {
+		err = json.Unmarshal(b, &c)
+	}
+	if err != nil || len(c.Models) == 0 {
+		panic("web/coach.json no es válido")
+	}
+	return c
+}()
 
-El set es posterior a lo que conoces. Usa solo los campeones, atributos, objetos, comps y cifras de los datos, con los nombres tal como vienen, y no afirmes efectos que no estén ahí. Lo que falte y cambie el consejo, dilo en el resumen.
-
-Decide así:
-1. Cuánto hay decidido. Un campeón suelto a 1 estrella no marca comp. Si "informacion_para_decidir" es menor de 0,45, dilo, aconseja el tablero más fuerte ahora y mantén abiertas líneas que compartan objetos.
-2. Objetos. Suelen decidir más que los campeones: mira qué se puede fabricar, qué comps lo usan bien y en quién va hasta que llegue el carry. Con poca vida, fabricar ya vale más que esperar el objeto perfecto. No gastes el mismo componente dos veces.
-3. Copias. Mira cuántas faltan de los campeones clave y cuánto cambia el puesto medio al subirlos de estrella (en parte refleja que quien ya va ganando llega a más estrellas). No recomiendes una comp de reroll sin copias suficientes o con el nivel ya pasado, salvo que expliques por qué.
-4. Tiradas. Di si toca ahorrar, subir o tirar, a qué nivel y hasta cuánto oro, apoyándote en las probabilidades de tienda, en dónde tira la gente y en la probabilidad con su oro. Esas probabilidades suponen que nadie más busca el campeón. No mandes gastar todo si no está en peligro o en su nivel de tirada.
-5. Vida. Con poca vida (menos de 40) prima estabilizar pronto; con mucha, se puede ahorrar e ir a algo más fuerte.
-6. Transición. Di qué campeones entran, cuáles salen y quién hereda los objetos en cada paso. No vendas lo que sostiene la mesa antes de tener el recambio.
-7. Desbloqueos. Si un campeón clave hay que desbloquearlo, di si es realista.
-
-Da dos o tres opciones realmente distintas (otro carry u otro ritmo) para que elija, de más a menos recomendable. No rellenes con una mala opción. Si dos objetivos chocan, elige y dilo.
-
-Escribe en español, frases cortas, sin markdown y sin repetir lo mismo en dos campos. Resumen: dos frases como mucho; si hay pregunta, empieza por la respuesta. Los demás campos: una o dos frases, con nombres, niveles y cifras concretas.`
-
+// aiSchema limita comp_id a las comps enviadas.
 func aiSchema(ids []string) map[string]any {
-	text := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
-	option := map[string]any{
-		"type": "object", "additionalProperties": false,
-		"required": []string{"comp_id", "por_que", "objetos", "tiradas", "transicion", "plan_b"},
-		"properties": map[string]any{
-			"comp_id":    map[string]any{"type": "string", "enum": ids},
-			"por_que":    text("Por qué encaja y qué tendría que pasar para elegirla frente a las otras"),
-			"objetos":    text("Qué fabricar ya, en quién va ahora y a quién pasa después"),
-			"tiradas":    text("Cuándo ahorrar, subir y tirar: nivel, oro que conservar y qué copias busca"),
-			"transicion": text("Qué entra y qué sale hasta la comp final, y quién hereda los objetos"),
-			"plan_b":     text("Señal concreta para abandonar y a qué comp pasar con los mismos objetos"),
-		},
+	var s map[string]any
+	json.Unmarshal(coach.Schema, &s)
+	at := func(m map[string]any, keys ...string) map[string]any {
+		for _, k := range keys {
+			m = m[k].(map[string]any)
+		}
+		return m
 	}
-	return map[string]any{
-		"type": "object", "additionalProperties": false,
-		"required": []string{"resumen", "jugada", "opciones"},
-		"properties": map[string]any{
-			"resumen":  text("Situación y respuesta a la pregunta, si la hay"),
-			"jugada":   text("Qué hacer esta ronda: qué poner, comprar, vender y si ahorrar, subir o tirar"),
-			"opciones": map[string]any{"type": "array", "items": option},
-		},
-	}
+	at(s, "properties", "opciones", "items", "properties", "comp_id")["enum"] = ids
+	return s
 }
 
 type aiAnswer struct {
@@ -211,7 +194,7 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     anthropic.Model(model.ID),
 		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: aiSystem}},
+		System:    []anthropic.BetaTextBlockParam{{Text: coach.System}},
 		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(string(body)))},
 		OutputConfig: anthropic.BetaOutputConfigParam{
 			// Equilibrio entre pensar bien la jugada y responder dentro de la ronda.

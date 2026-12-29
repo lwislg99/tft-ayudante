@@ -20,6 +20,11 @@ Si Windows muestra un aviso azul: "Más información" > "Ejecutar de todas forma
   «Apuntar» añades campeones, objetos, nivel y oro sin salir del juego y ves a qué
   comps puedes ir; en «Guía» tienes la comp elegida. Necesita Chrome o Edge.
 
+Móvil: abre https://lwislg99.github.io/tft-ayudante/web/ y añádela a la pantalla de
+inicio. No necesita el PC. Toca un campeón u objeto para ver su ficha; en los que
+sirven para apuntar, mantén pulsado. La clave de Claude se pone aparte en el móvil.
+(GitHub: Settings > Pages > Deploy from a branch > main > / (root).)
+
 Datos: MetaTFT. Se actualizan al abrir y cada hora.
 Programa: si hay una versión nueva sale un aviso arriba; pulsa «Actualizar programa».
 Si TFT está instalado en una carpeta poco habitual y sale "TFT cerrado", crea la

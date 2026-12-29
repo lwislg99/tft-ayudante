@@ -1,5 +1,13 @@
 import * as core from './core.js';
 
+// En el PC, el programa sirve datos e imágenes. En el móvil (web publicada) no
+// hay programa: movil.js hace ese papel desde el navegador.
+const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname) && !new URLSearchParams(location.search).has('movil');
+const api = LOCAL ? (path, o) => fetch(path, o) : (await import('./movil.js')).api;
+const IMG = LOCAL ? '/img/' : 'https://cdn.metatft.com/file/metatft/';
+document.documentElement.classList.toggle('web', !LOCAL);
+document.documentElement.classList.toggle('nopip', !('documentPictureInPicture' in window));
+
 const $ = (s, r = document) => r.querySelector(s);
 const main = $('#main');
 const dialog = $('#dialog');
@@ -34,7 +42,7 @@ let phase = '';
 // ---------- Descarga ----------
 let staleSince = null;
 async function getJSON(path) {
-  const r = await fetch(`/api/data/${path}`);
+  const r = await api(`/api/data/${path}`);
   if (!r.ok) throw new Error((await r.text()).trim());
   if (r.headers.get('X-Stale')) staleSince = r.headers.get('X-Saved-At');
   return r.json();
@@ -94,9 +102,9 @@ const progressText = () => (detailsDone < detailsTotal ? `Descargando transicion
 const detailOf = async (id) => (details[id] ??= await getJSON(`detail/${M.clusterId}/${id}`).catch(() => undefined));
 
 // ---------- Piezas visuales ----------
-const img = (kind, id, cls, alt) => `<img class="${cls}" src="/img/${kind}/${esc(id.toLowerCase())}.png" alt="${esc(alt)}" loading="lazy" draggable="false">`;
+const img = (kind, id, cls, alt) => `<img class="${cls}" src="${IMG}${kind}/${esc(id.toLowerCase())}.png" alt="${esc(alt)}" loading="lazy" draggable="false">`;
 const costCls = (u) => `cost${M.units[u]?.cost || 1}`;
-const itemImg = (id, size) => `<img class="it" ${size ? `style="--s:${size}px"` : ''} src="/img/items/${esc(id.toLowerCase())}.png" alt="${esc(M.items[id]?.name || id)}" data-tip="i:${esc(id)}" loading="lazy" draggable="false">`;
+const itemImg = (id, size) => `<img class="it" ${size ? `style="--s:${size}px"` : ''} src="${IMG}items/${esc(id.toLowerCase())}.png" alt="${esc(M.items[id]?.name || id)}" data-tip="i:${esc(id)}" loading="lazy" draggable="false">`;
 function unit(id, o = {}) {
   const u = M.units[id];
   const tag = o.act ? 'button' : 'span';
@@ -209,7 +217,7 @@ function stepsHTML(c, detail, state) {
     <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, comp: c.id, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
     <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>`;
 }
-const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="/img/augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
+const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="${IMG}augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
 // Emblemas y aumentos que pide la comp.
 function needsHTML(c, d) {
   const n = core.compNeeds(M, c, d);
@@ -272,8 +280,8 @@ VIEWS.game = () => {
     <div class="stack" style="gap:6px"><h3>Tus campeones</h3>${ownedHTML()}
       <label class="sr" for="gq">Añadir campeón</label><input id="gq" type="search" data-input="game" placeholder="Escribe un campeón y pulsa Intro" value="${esc(S.search.game || '')}">
       <div id="gpicks">${gamePicks()}</div></div>
-    <div class="stack" style="gap:6px"><h3>Tus objetos</h3><p class="small muted">Clic para sumar, clic derecho para restar.</p><div class="picks">${components().map((i) => itemPick(i.id, 36)).join('')}</div>
-      <details ${S.openItems ? 'open' : ''} id="full"><summary>Objetos completos</summary><div class="picks" style="margin-top:8px">${craftables().map((i) => itemPick(i.id, 32)).join('')}</div></details></div>
+    <div class="stack" style="gap:6px"><h3>Tus objetos</h3><p class="small muted">Pulsa para sumar.</p><div class="picks">${components().map((i) => itemPick(i.id, 36)).join('')}</div>
+      <details ${S.openItems ? 'open' : ''} id="full"><summary>Objetos completos</summary><div class="picks" style="margin-top:8px">${craftables().map((i) => itemPick(i.id, 32)).join('')}</div></details>${bagHTML()}</div>
     ${heroes().size ? `<div><label for="hero"><h3>Aumento heroico</h3></label><select id="hero"><option value="">Ninguno</option>${[...heroes()].map(([k, n]) => `<option value="${esc(k)}" ${G.hero === k ? 'selected' : ''}>${esc(M.units[k.replace('_HeroAugment', '')]?.name || '')}: ${esc(n)}</option>`).join('')}</select></div>` : ''}
     </aside><section class="stack" id="recs"></section></div>`;
   $('#full').ontoggle = (e) => { S.openItems = e.target.open; };
@@ -282,6 +290,10 @@ VIEWS.game = () => {
 };
 const levelHTML = () => `<div class="lvl" role="group" aria-labelledby="lv">${[3, 4, 5, 6, 7, 8, 9, 10].map((n) => `<button data-act="level" data-n="${n}" aria-pressed="${S.game.level === n}">${n}</button>`).join('')}</div>`;
 const ownedHTML = () => `<div class="owned">${S.game.units.map((u, i) => `<span style="position:relative">${unit(u.id, { size: 44, star: u.star, act: 'star' }).replace('data-id=', `data-i="${i}" data-id=`)}<button class="x" data-act="rmUnit" data-i="${i}" aria-label="Quitar ${esc(M.units[u.id].name)}">×</button></span>`).join('') || '<span class="muted small">Añade los que tengas en mesa y banquillo. Pulsa uno añadido para cambiar sus estrellas.</span>'}</div>`;
+const bagHTML = () => {
+  const mine = Object.entries(S.game.items).filter(([i]) => M.items[i]);
+  return `${mine.length ? `<div class="row small"><span class="muted">Llevas (pulsa para quitar)</span>${mine.map(([i, n]) => `<button class="pick" data-act="rmItem" data-id="${i}" aria-label="Quitar ${esc(M.items[i].name)}">${itemImg(i, 28)}<span class="n">${n}</span></button>`).join('')}</div>` : ''}`;
+};
 const extraField = (k, label, ph, w) => `<label class="small muted">${label}<br><input type="text" data-extra="${k}" value="${esc(S.game.extra?.[k] || '')}" placeholder="${ph}" style="width:${w}px;color:var(--text)"></label>`;
 const itemPick = (id, size) => `<button class="pick" data-act="addItem" data-id="${id}" aria-label="${esc(M.items[id].name)}: ${S.game.items[id] || 0}">${itemImg(id, size)}${S.game.items[id] ? `<span class="n">${S.game.items[id]}</span>` : ''}</button>`;
 function gamePicks() {
@@ -347,9 +359,9 @@ function drawGame() { const y = $('.side')?.scrollTop || 0; VIEWS.game(); $('.si
 
 // ---------- Claude ----------
 const AI = { cfg: null, busy: false, setup: false, result: null, error: '' };
-const post = (path, body) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TFT-Ayudante': '1' }, body: JSON.stringify(body) });
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TFT-Ayudante': '1' }, body: JSON.stringify(body) });
 async function aiConfig(change) {
-  const r = change ? await post('/api/ai/config', change) : await fetch('/api/ai/config');
+  const r = change ? await post('/api/ai/config', change) : await api('/api/ai/config');
   if (!r.ok) throw new Error((await r.text()).trim());
   AI.cfg = await r.json();
 }
@@ -358,7 +370,7 @@ function aiHTML() {
   if (!AI.cfg) return '<h2>Pregunta a Claude</h2>';
   if (!AI.cfg.ready || AI.setup) {
     return `<h2>Conectar con Claude</h2><p>Claude mira tus campeones, objetos, oro y vida y te explica qué opciones tienes. Necesita una clave de la API, que se paga por uso y va aparte de la suscripción de Claude.</p>
-      <ol style="margin:0;padding-left:20px"><li>Entra en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent)">platform.claude.com</a>, añade saldo y crea una clave.</li><li>Pégala aquí. Se guarda solo en este ordenador.</li></ol>
+      <ol style="margin:0;padding-left:20px"><li>Entra en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener" style="color:var(--accent)">platform.claude.com</a>, añade saldo y crea una clave.</li><li>Pégala aquí. Se guarda solo en este dispositivo.</li></ol>
       <form id="keyform" class="row"><label class="sr" for="key">Clave de Claude</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-…" style="flex:1;min-width:200px" class="btn"><button class="btn main">Guardar clave</button>${AI.cfg.saved ? '<button type="button" class="btn" data-act="aiForget">Borrar la clave</button>' : ''}${AI.cfg.ready ? '<button type="button" class="btn" data-act="aiSetup">Volver</button>' : ''}</form>
       ${AI.error ? `<p class="bad">${esc(AI.error)}</p>` : ''}`;
   }
@@ -578,14 +590,13 @@ function pipPicks() {
   return playable().filter((u) => !q || core.normalizeText(u.name).includes(q)).map((u) => unit(u.id, { size: 34, noName: true, act: 'addUnit' })).join('') || '<span class="muted small">Ningún campeón se llama así.</span>';
 }
 function pipEntryHTML() {
-  const mine = Object.entries(S.game.items).filter(([i]) => M.items[i]);
   return `${levelHTML()}<div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 62)}${extraField('oro', 'Oro', '30', 58)}${extraField('vida', 'Vida', '78', 58)}</div>
     ${ownedHTML()}
     <label class="sr" for="pq">Añadir campeón</label><input id="pq" type="search" placeholder="Escribe un campeón y pulsa Intro" value="${esc(pipQuery)}" autocomplete="off">
     <div id="ppicks" class="picks">${pipPicks()}</div>
     <div class="picks">${components().map((i) => itemPick(i.id, 34)).join('')}</div>
     <details id="pfull" ${pipFull ? 'open' : ''}><summary>Objetos completos</summary><div class="picks" style="margin-top:6px">${craftables().map((i) => itemPick(i.id, 28)).join('')}</div></details>
-    ${mine.length ? `<div class="row small"><span class="muted">Llevas (pulsa para quitar)</span>${mine.map(([i, n]) => `<button class="pick" data-act="rmItem" data-id="${i}" aria-label="Quitar ${esc(M.items[i].name)}">${itemImg(i, 28)}<span class="n">${n}</span></button>`).join('')}</div>` : ''}
+    ${bagHTML()}
     <div id="precs" class="stack">${pipRecs()}</div>`;
 }
 let pipFull = false;
@@ -687,10 +698,37 @@ function showTip(el) {
   }
 }
 function hideTip(doc = document) { const tip = doc.querySelector('#tip'); if (tip?.matches(':popover-open')) tip.hidePopover(); }
+let touching = false;
 function bindTips(doc) {
   const hide = () => hideTip(doc);
+  // Pantalla táctil: tocar enseña la ficha; en los botones, mantener pulsado.
+  let timer = 0;
+  let held = false;
+  let from = null;
+  const stop = () => clearTimeout(timer);
+  doc.addEventListener('pointerdown', (e) => {
+    touching = e.pointerType === 'touch';
+    held = false;
+    stop();
+    const el = touching && e.target.closest?.('[data-tip]');
+    if (!el || !e.target.closest('[data-act]')) return;
+    from = [e.clientX, e.clientY];
+    timer = setTimeout(() => { held = true; showTip(el); }, 420);
+  });
+  doc.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) stop(); });
+  for (const t of ['pointerup', 'pointercancel']) doc.addEventListener(t, stop);
+  doc.addEventListener('click', (e) => {
+    if (!touching) return;
+    const el = e.target.closest('[data-tip]');
+    const show = el && !e.target.closest('[data-act]');
+    if (!held && !show) return hide();
+    e.preventDefault();
+    e.stopPropagation();
+    if (show) showTip(el);
+    held = false;
+  }, true);
   doc.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch') return; const el = e.target.closest?.('[data-tip]'); if (el) showTip(el); else hide(); });
-  doc.documentElement.addEventListener('pointerleave', hide);
+  doc.documentElement.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hide(); });
   doc.addEventListener('focusin', (e) => { const el = e.target.closest?.('[data-tip]') || e.target.querySelector?.(':scope > [data-tip]'); if (el && e.target.matches(':focus-visible')) showTip(el); });
   doc.addEventListener('focusout', hide);
   doc.addEventListener('scroll', hide, true);
@@ -719,7 +757,7 @@ const ACTS = {
     go('builder');
   },
   aiSetup: () => { AI.setup = !AI.setup; AI.error = ''; drawAI(); },
-  aiForget: async () => { if (!confirm('¿Borrar la clave de Claude de este ordenador?')) return; try { await aiConfig({ key: '' }); } catch (e) { AI.error = e.message; } drawAI(); },
+  aiForget: async () => { if (!confirm('¿Borrar la clave de Claude de este dispositivo?')) return; try { await aiConfig({ key: '' }); } catch (e) { AI.error = e.message; } drawAI(); },
   // Partida
   newGame: () => { AI.result = null; AI.error = ''; S.game = newGame(); S.search.game = ''; setGame(); },
   level: (d) => { S.game.level = Number(d.n); setGame(); },
@@ -787,6 +825,7 @@ function onContext(e) {
   const b = e.target.closest('[data-act=addItem],[data-act=star]');
   if (!b) return;
   e.preventDefault();
+  if (touching) return; // mantener pulsado enseña la ficha, no quita
   ACTS[b.dataset.act === 'star' ? 'rmUnit' : 'rmItem'](b.dataset);
 }
 document.addEventListener('contextmenu', onContext);
@@ -848,7 +887,7 @@ $('#refresh').onclick = async (e) => { const b = e.currentTarget; b.disabled = t
 const PHASES = { None: 'TFT abierto', Lobby: 'En la sala', Matchmaking: 'Buscando partida', ReadyCheck: '¡Partida encontrada!', InProgress: 'En partida', Reconnect: 'Partida en curso', WaitingForStats: 'Fin de la partida', PreEndOfGame: 'Fin de la partida', EndOfGame: 'Fin de la partida' };
 async function pollClient() {
   let st = { connected: false };
-  try { st = await (await fetch('/api/client')).json(); } catch { /* el programa se ha cerrado */ }
+  try { st = await (await api('/api/client')).json(); } catch { /* el programa se ha cerrado */ }
   const el = $('#client');
   el.classList.toggle('on', st.connected);
   const text = st.connected ? (PHASES[st.phase] || 'TFT abierto') : 'TFT cerrado';
@@ -867,8 +906,7 @@ async function pollClient() {
   phase = st.phase || 'off';
 }
 aiConfig().then(drawAI).catch(() => {});
-pollClient();
-setInterval(pollClient, 5000);
+if (LOCAL) { pollClient(); setInterval(pollClient, 5000); }
 setInterval(() => loadAll(), 3600e3);
 loadAll();
 
@@ -877,7 +915,7 @@ const updateBar = document.querySelector('#update');
 async function checkUpdate() {
   if (updateBar.dataset.busy) return;
   try {
-    const v = await (await fetch('/api/update')).json();
+    const v = await (await api('/api/update')).json();
     updateBar.hidden = !v.available;
     if (v.available) updateBar.innerHTML = `<b>Hay una versión nueva (${esc(v.latest)}).</b> ${esc(v.notes || '')} <button class="btn main small" id="doUpdate">Actualizar programa</button>`;
   } catch { /* el programa se ha cerrado */ }
@@ -892,7 +930,7 @@ updateBar.addEventListener('click', async (e) => {
     const { version } = await res.json();
     for (let i = 0; i < 40; i++) {
       await new Promise((r) => setTimeout(r, 750));
-      try { if ((await (await fetch('/api/update')).json()).version === version) return location.reload(); } catch { /* reiniciando */ }
+      try { if ((await (await api('/api/update')).json()).version === version) return location.reload(); } catch { /* reiniciando */ }
     }
     throw new Error('El programa ya está actualizado, pero no se ha abierto solo. Vuelve a abrirlo.');
   } catch (err) {
@@ -900,5 +938,4 @@ updateBar.addEventListener('click', async (e) => {
     delete updateBar.dataset.busy;
   }
 });
-checkUpdate();
-setInterval(checkUpdate, 3600e3);
+if (LOCAL) { checkUpdate(); setInterval(checkUpdate, 3600e3); } else navigator.serviceWorker?.register('sw.js').catch(() => {});
