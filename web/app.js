@@ -157,12 +157,33 @@ function drawComps() {
 }
 function compRow(c) {
   const d = c.delta;
-  return `<article class="comp"><div class="stack" style="gap:3px"><h3><button data-act="open" data-id="${c.id}">${esc(c.name)}</button></h3>
-      <span class="small muted">${esc(c.style)}</span>${c.hero ? `<span class="small bad">Necesita el aumento «${esc(c.heroName)}»</span>` : ''}</div>
+  const open = expanded.has(c.id);
+  const key = core.compNeeds(M, c).emblems.filter((e) => e.key);
+  return `<article class="comp" data-comp="${c.id}"><div class="stack" style="gap:3px"><h3><button data-act="expand" data-id="${c.id}" aria-expanded="${open}">${esc(c.name)}</button></h3>
+      <span class="small muted">${esc(c.style)}</span>${c.hero ? `<span class="need">${augImg(c.hero, 24)}Necesita el aumento «${esc(c.heroName)}»</span>` : ''}${key.map((e) => `<span class="need ${e.must ? '' : 'soft'}">${itemImg(e.item, 24)}${e.must ? 'Necesita' : 'Mejor con'} ${esc(M.items[e.item].name)}</span>`).join('')}</div>
     <div class="mid stack" style="gap:7px"><div class="units">${compUnits(c, { size: 56 })}</div><div class="traits">${c.traits.slice(0, 7).map((t) => trait(t.id, t.min, t.style)).join('')}</div></div>
     <div class="stats num"><div><b>${dec(c.avg)}</b><span>puesto medio</span></div><div><b>${pct(c.share, 1)}</b><span>popularidad</span></div>
       <span style="grid-column:1/-1" class="${d < -0.03 ? 'good' : d > 0.03 ? 'bad' : ''}">${d < -0.03 ? 'Mejorando' : d > 0.03 ? 'Empeorando' : 'Estable'} estos días</span></div>
-    <div class="acts">${compActs(c)}<button class="btn" data-act="open" data-id="${c.id}">Ver guía</button></div></article>`;
+    <div class="acts">${compActs(c)}<button class="btn" data-act="open" data-id="${c.id}">Ver en ventana</button></div>
+    <div class="more" ${open ? '' : 'hidden'}>${open ? moreHTML(c) : ''}</div></article>`;
+}
+// Comps desplegadas en la lista. Pueden estar varias abiertas para compararlas.
+const expanded = new Set();
+const moreHTML = (c, ready) => `<div class="row"><button class="btn" data-act="toBuilder" data-id="${c.id}">Abrir en el creador</button><button class="btn" data-act="pip" data-id="${c.id}">Ventana flotante</button></div>${guideHTML(c, details[c.id], ready)}`;
+async function toggleComp(id) {
+  const c = M.comps.find((x) => x.id === id);
+  const parts = () => { const row = document.querySelector(`.comp[data-comp="${id}"]`); return row && { btn: row.querySelector('[data-act=expand]'), more: row.querySelector('.more') }; };
+  const p = parts();
+  if (!c || !p) return;
+  const open = !expanded.has(id);
+  if (open) expanded.add(id); else expanded.delete(id);
+  p.btn.setAttribute('aria-expanded', open);
+  p.more.hidden = !open;
+  p.more.innerHTML = open ? moreHTML(c) : '';
+  if (!open || details[id]) return;
+  await detailOf(id);
+  const now = parts();
+  if (now && expanded.has(id)) now.more.innerHTML = moreHTML(c, true);
 }
 
 // ---------- Guía de una comp ----------
@@ -189,7 +210,28 @@ function stepsHTML(c, detail, state) {
     <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
     <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>`;
 }
+const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="/img/augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
+// Emblemas y aumentos que pide la comp.
+function needsHTML(c, d) {
+  const n = core.compNeeds(M, c, d);
+  const rows = n.emblems.map((e) => {
+    const it = M.items[e.item];
+    const how = it.recipe ? `= ${itemImg(it.recipe[0], 20)}${itemImg(it.recipe[1], 20)}` : 'no se fabrica: sale de aumentos o botín';
+    const why = [e.unit && `en ${esc(M.units[e.unit].name)}`, e.reaches && `para llegar a ${e.reaches} ${esc(M.traits[e.trait].name)}`, e.rate !== null && `${pct(Math.min(1, e.rate))} de las partidas`].filter(Boolean).join(' · ');
+    return `<li>${itemImg(e.item, 30)}<span><b class="${e.must ? 'bad' : ''}">${e.must ? 'Necesita' : e.key ? 'Mejor con' : 'Opcional:'} ${esc(it.name)}</b> <span class="how muted">${how}</span><br><span class="small muted">${why}</span></span></li>`;
+  });
+  if (c.hero) rows.unshift(`<li>${augImg(c.hero, 30)}<span><b class="bad">Necesita el aumento «${esc(c.heroName)}»</b><br><span class="small muted">Sin él, juega otra comp</span></span></li>`);
+  const augs = n.augments.map((id) => M.augments.find((a) => a.id === id));
+  return `<h3>Emblemas y aumentos</h3>${rows.length ? `<ul class="needs">${rows.join('')}</ul>` : '<p class="small muted">No depende de ningún emblema ni aumento concreto.</p>'}
+    ${augs.length ? `<details><summary>Aumentos de sus atributos (${augs.length})</summary><p class="small muted" style="margin:6px 0">Van con la comp por atributo. No hay estadísticas públicas de cuáles funcionan mejor.</p><div class="craft">${augs.map((a) => `<span data-tip="a:${esc(a.id)}">${augImg(a.id, 24)}${esc(a.name)}</span>`).join('')}</div></details>` : ''}`;
+}
 const unlocksHTML = (c) => c.units.filter((u) => M.units[u].unlock).map((u) => `<li><b>${esc(M.units[u].name)}</b>: ${esc(M.units[u].unlock)}</li>`).join('');
+
+// Cuerpo de la guía: lo comparten la ventana y el desplegable.
+const guideHTML = (c, d, ready) => `<div class="cols"><div class="stack"><h3>Colocación más habitual</h3><p class="small muted">La fila de arriba es la primera línea.</p><div class="boardwrap">${boardHTML(compBoard(c, d), { size: 58 })}</div>
+        <h3>Cuándo subir de nivel</h3><div class="traits">${d ? curveHTML(d) : 'Cargando…'}</div>
+        ${unlocksHTML(c) ? `<h3>Campeones que hay que desbloquear</h3><ul style="margin:0;padding-left:18px">${unlocksHTML(c)}</ul>` : ''}</div>
+      <div class="stack"><h3>Objetos</h3>${buildsHTML(c)}${needsHTML(c, d)}<h3>Cómo llegar</h3>${d ? stepsHTML(c, d, { units: [], level: 4 }) : `<p class="muted">${ready ? 'No hay datos de transición ahora mismo.' : 'Cargando…'}</p>`}</div></div>`;
 
 async function openComp(id) {
   const c = M.comps.find((x) => x.id === id);
@@ -199,12 +241,8 @@ async function openComp(id) {
     if (S.open !== id) return;
     dialog.innerHTML = `<div class="dlg"><header>${badge(c.tier)}<h2 id="dlg-title">${esc(c.name)}</h2><span class="muted">${esc(c.style)} · puesto medio ${dec(c.avg)} · ${c.games.toLocaleString('es')} partidas</span><button class="btn close" data-act="close">Cerrar</button></header>
       <div class="row">${compActs(c)}<button class="btn" data-act="toBuilder" data-id="${c.id}">Abrir en el creador</button><button class="btn" data-act="pip" data-id="${c.id}">Ventana flotante</button></div>
-      ${c.hero ? `<p class="bad">Solo se juega si te sale el aumento «${esc(c.heroName)}».</p>` : ''}
       <div class="units">${compUnits(c, { size: 56 })}</div><div class="traits">${c.traits.map((t) => trait(t.id, t.min, t.style)).join('')}</div>
-      <div class="cols"><div class="stack"><h3>Colocación más habitual</h3><p class="small muted">La fila de arriba es la primera línea.</p><div class="boardwrap">${boardHTML(compBoard(c, d), { size: 58 })}</div>
-        <h3>Cuándo subir de nivel</h3><div class="traits">${d ? curveHTML(d) : 'Cargando…'}</div>
-        ${unlocksHTML(c) ? `<h3>Campeones que hay que desbloquear</h3><ul style="margin:0;padding-left:18px">${unlocksHTML(c)}</ul>` : ''}</div>
-      <div class="stack"><h3>Objetos</h3>${buildsHTML(c)}<h3>Cómo llegar</h3>${d ? stepsHTML(c, d, { units: [], level: 4 }) : `<p class="muted">${ready ? 'No hay datos de transición ahora mismo.' : 'Cargando…'}</p>`}</div></div></div>`;
+      ${guideHTML(c, d, ready)}</div>`;
   };
   draw(details[id], false);
   if (!dialog.open) dialog.showModal();
@@ -351,6 +389,7 @@ function aiPayload() {
       avisos: r.notes.map((x) => x.text),
       claves: r.core.map((k) => ({ campeon: n(k.id), copias: k.copies, copias_necesarias: k.need, estrellas_objetivo: k.goal, puesto_medio_por_estrellas: k.impact, probabilidad_gastando_todo_el_oro_ahora: k.chance === null ? undefined : Math.round(k.chance * 100) / 100 })),
       donde_se_tira: core.rollLevels(details[r.comp.id]).map((x) => `nivel ${x.level}: ${Math.round(x.rolls)} tiradas de media`),
+      emblemas: core.compNeeds(M, r.comp, details[r.comp.id]).emblems.map((e) => ({ nombre: it(e.item), imprescindible: e.must, porcentaje_de_partidas: e.rate === null ? undefined : Math.round(Math.min(1, e.rate) * 100), en: e.unit ? n(e.unit) : undefined, receta: M.items[e.item].recipe?.map(it) || 'no se fabrica' })),
       planes_b: core.pivots(M, r.comp, G, 3).map((p) => ({ comp: p.comp.name, tier: p.comp.tier, campeones_en_comun: p.units.map(n), objetos_en_comun: p.items.map(it) })),
       niveles: core.levelCurve(details[r.comp.id]).map((l) => `nivel ${l.level} en ${l.at}`),
       camino: core.transitionPlan(M, r.comp, details[r.comp.id], G).map((s) => ({ nivel: s.level, tablero: s.units.map(n), rondas_ganadas: s.win ? Math.round(s.win * 100) / 100 : undefined })),
@@ -500,7 +539,7 @@ function drawPip() {
   const base = location.origin;
   pipWin.document.title = c.name;
   pipWin.document.body.innerHTML = `<div class="row">${badge(c.tier)}<h2>${esc(c.name)}</h2></div><div class="row"><span class="muted small">${esc(c.style)}</span>${compActs(c)}</div>
-    <div class="units">${compUnits(c, { size: 44 })}</div><div class="traits">${curveHTML(d)}</div>${buildsHTML(c)}${boardHTML(compBoard(c, d), { size: 50 })}${d ? stepsHTML(c, d, S.game) : ''}`.replaceAll('src="/img/', `src="${base}/img/`).replaceAll('loading="lazy"', '');
+    <div class="units">${compUnits(c, { size: 44 })}</div><div class="traits">${curveHTML(d)}</div>${buildsHTML(c)}${needsHTML(c, d)}${boardHTML(compBoard(c, d), { size: 50 })}${d ? stepsHTML(c, d, S.game) : ''}`.replaceAll('src="/img/', `src="${base}/img/`).replaceAll('loading="lazy"', '');
 }
 
 // ---------- Información al pasar el ratón ----------
@@ -513,7 +552,17 @@ function tipHTML(key) {
   }
   if (kind === 'i') {
     const i = M.items[id];
-    return i ? `<b>${esc(i.name)}</b>${i.recipe ? `<div class="muted">${i.recipe.map((r) => esc(M.items[r]?.name)).join(' + ')}</div>` : ''}<div class="pre">${esc(i.desc)}</div>` : '';
+    if (!i) return '';
+    const pic = (x) => itemImg(x, 24);
+    const makes = i.component ? core.craftsWith(M, id) : [];
+    return `<div class="tiphead">${pic(id)}<b>${esc(i.name)}</b></div>
+      ${i.recipe ? `<div class="recipe"><span class="muted">Se crea con</span>${i.recipe.map((r) => `<span>${pic(r)}${esc(M.items[r]?.name)}</span>`).join('<span class="muted">+</span>')}</div>` : i.component ? '' : '<div class="muted">No se fabrica con componentes.</div>'}
+      ${i.desc ? `<div class="pre">${esc(i.desc)}</div>` : ''}
+      ${makes.length ? `<div class="makes"><span class="muted">Sirve para fabricar</span>${makes.map((m) => `<span>+ ${pic(m.other)} = ${pic(m.item)}${esc(M.items[m.item].name)}</span>`).join('')}</div>` : ''}`;
+  }
+  if (kind === 'a') {
+    const a = M.augments.find((x) => x.id === id);
+    return a ? `<b>${esc(a.name)}</b><div class="pre">${esc(a.desc)}</div>` : '';
   }
   const t = M.traits[id];
   return `<b>${esc(t.name)}</b><div class="pre">${esc(t.desc)}</div>${t.levels.map((l) => (l.desc ? `<div>${esc(l.desc)}</div>` : '')).join('')}`;
@@ -542,6 +591,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideTip();
 const ACTS = {
   retry: () => { main.innerHTML = '<p class="loading">Descargando las comps del meta…</p>'; loadAll(); },
   open: (d) => openComp(d.id),
+  expand: (d) => toggleComp(d.id),
   close: () => dialog.close(),
   code: (d) => copyCode(M.comps.find((c) => c.id === d.id).units),
   codeIds: (d) => copyCode(d.ids.split(',')),
@@ -612,7 +662,13 @@ const ACTS = {
   rmTeam: (d) => { if (confirm(`¿Borrar «${S.teams[d.i].name}»?`)) { S.teams.splice(d.i, 1); save('teams', S.teams); VIEWS.builder(); } },
   clearBoard: () => { S.board = {}; S.sel = null; setBoard(); },
 };
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) ACTS[b.dataset.act](b.dataset); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (b) return ACTS[b.dataset.act](b.dataset);
+  // Pulsar en cualquier hueco de la fila también la despliega.
+  const row = e.target.closest('.comp');
+  if (row && !e.target.closest('.more, button, a') && !String(getSelection())) toggleComp(row.dataset.comp);
+});
 document.addEventListener('contextmenu', (e) => {
   const b = e.target.closest('[data-act=addItem],[data-act=star]');
   if (!b) return;

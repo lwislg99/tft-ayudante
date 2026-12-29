@@ -112,3 +112,21 @@ test('la probabilidad de tirada coincide con una simulación', () => {
 test('el plan B cambia de carry', () => {
   for (const comp of model.comps.slice(0, 20)) for (const p of core.pivots(model, comp, { units: [], level: 6 })) assert.notEqual(p.comp.carry, comp.carry);
 });
+
+test('recetas: cada componente enseña lo que fabrica', () => {
+  for (const c of Object.values(model.items).filter((i) => i.component)) {
+    for (const m of core.craftsWith(model, c.id)) {
+      assert.deepEqual([...model.items[m.item].recipe].sort(), [c.id, m.other].sort());
+      assert.ok(model.items[m.other]?.component, m.item);
+    }
+  }
+});
+
+test('emblemas: los clave salen también sin el detalle, y nunca los que casi no se usan', () => {
+  for (const c of model.comps.slice(0, 20)) {
+    const full = core.compNeeds(model, c, details[c.id]).emblems;
+    for (const e of full) assert.ok(model.items[e.item].emblem && (e.rate === null || e.rate >= 0.1));
+    const quick = core.compNeeds(model, c).emblems.filter((e) => e.key).map((e) => e.item);
+    assert.deepEqual(quick, full.filter((e) => e.key).map((e) => e.item), c.name);
+  }
+});

@@ -140,11 +140,30 @@ func keepKeys(keys ...string) func([]byte) ([]byte, error) {
 		out := map[string]json.RawMessage{}
 		for _, k := range keys {
 			if v, ok := full.Results[k]; ok {
+				if k == "itemNames" {
+					v = onlyEmblems(v)
+				}
 				out[k] = v
 			}
 		}
 		return json.Marshal(out)
 	}
+}
+
+// onlyEmblems deja, de las estadísticas de objetos, solo las de los emblemas.
+func onlyEmblems(raw json.RawMessage) json.RawMessage {
+	var all []map[string]any
+	if json.Unmarshal(raw, &all) != nil {
+		return json.RawMessage("[]")
+	}
+	kept := []map[string]any{}
+	for _, it := range all {
+		if name, _ := it["itemNames"].(string); strings.HasSuffix(name, "_Emblem") {
+			kept = append(kept, it)
+		}
+	}
+	b, _ := json.Marshal(kept)
+	return b
 }
 
 // Rutas: comps, units, lookup/{set}/{idioma}, detail/{cluster}/{comp}
@@ -171,8 +190,8 @@ func (s *store) serveData(w http.ResponseWriter, r *http.Request) {
 		data, saved, stale, err = s.cached("data/"+name, lookupURL+name, 12*time.Hour, 40*mb, validJSON)
 	case len(parts) == 3 && parts[0] == "detail" && reID.MatchString(parts[1]) && reID.MatchString(parts[2]):
 		url := compsAPI + "comp_details?comp=" + parts[2] + "&cluster_id=" + parts[1]
-		data, saved, stale, err = s.cached("data/detail-v2/"+parts[1]+"/"+parts[2]+".json", url, 6*time.Hour, 20*mb,
-			keepKeys("early_options", "levels", "positioning", "final_levels", "rerolls", "unit_stats"))
+		data, saved, stale, err = s.cached("data/detail-v3/"+parts[1]+"/"+parts[2]+".json", url, 6*time.Hour, 20*mb,
+			keepKeys("early_options", "levels", "positioning", "final_levels", "rerolls", "unit_stats", "itemNames"))
 	default:
 		http.NotFound(w, r)
 		return

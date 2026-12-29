@@ -6,6 +6,8 @@ Si Windows muestra un aviso azul: "Más información" > "Ejecutar de todas forma
 
 - Comps: tier list con objetos, atributos y guía. "Copiar código" copia el equipo
   para pegarlo en el planificador de equipo del juego.
+  Pulsa una comp para desplegarla ahí mismo o «Ver en ventana». Te dice si necesita
+  un emblema o un aumento. Pasa el ratón por un objeto para ver con qué se fabrica.
 - Partida: apunta campeones, objetos y nivel; te dice a qué comps puedes ir y cómo.
   Cuenta las copias de los campeones clave, los objetos, el nivel y el oro; un campeón
   suelto casi no pesa. La probabilidad de tirada es aproximada: supone que nadie más

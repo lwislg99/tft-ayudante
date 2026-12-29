@@ -143,3 +143,14 @@ body.pip { min-height: 0; padding: 10px; gap: 10px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .facts { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 2px; }
+
+/* Comps desplegables */
+.comp { cursor: pointer; } .comp > .more { grid-column: 1 / -1; cursor: auto; display: grid; gap: 14px; padding-top: 14px; margin-top: 4px; border-top: 1px solid var(--line); } .comp > .more[hidden] { display: none; }
+.comp h3 button::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px; border: solid var(--accent); border-width: 0 2px 2px 0; rotate: -45deg; translate: 0 -2px; }
+.comp h3 button[aria-expanded="true"]::before { rotate: 45deg; }
+.need { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--bad); }
+.needs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .needs li { display: flex; gap: 9px; align-items: flex-start; } .needs .it, .need .it { flex: none; }
+.how { display: inline-flex; gap: 3px; align-items: center; font-size: 13px; vertical-align: middle; }
+#tip:has(.makes) { max-width: 360px; }
+.tiphead, .recipe, .recipe span, .makes span { display: flex; align-items: center; gap: 6px; } .recipe { flex-wrap: wrap; margin-top: 6px; } .makes { display: grid; gap: 3px; margin-top: 8px; }
+.need.soft { color: var(--muted); }

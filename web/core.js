@@ -73,6 +73,8 @@ export function buildModel(compsRaw, lookup, unitsRaw) {
     desc: describe(a.desc, a),
     rarity: a.rarity || 'Silver',
     rounds: a.rounds || [],
+    traits: a.associatedTraits || [],
+    hero: /HeroAugment$/.test(a.apiName),
   }));
   const augById = byId(lookup.augments);
 
@@ -160,6 +162,7 @@ export function describe(text, ctx) {
     .replace(/<img\b[^>]*>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<[^>]*>/g, '')
+    .replace(/\{[\w.]+\}/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/\r/g, '')
     .replace(/[ \t]{2,}/g, ' ')
@@ -211,6 +214,37 @@ export function activeTraits(model, board) {
     const next = levels.find((l) => l.min > n) || null;
     return { id, n, active, next };
   }).sort((a, b) => (b.active ? rank(b.active) : 0) - (a.active ? rank(a.active) : 0) || b.n - a.n);
+}
+
+// ---------- Recetas ----------
+// Qué se puede fabricar con un componente y qué otro hace falta.
+export function craftsWith(model, component) {
+  return Object.values(model.items).filter((i) => i.recipe?.includes(component))
+    .map((i) => ({ item: i.id, other: i.recipe[0] === component ? i.recipe[1] : i.recipe[0] }));
+}
+
+// ---------- Qué necesita una comp además de sus campeones ----------
+// Emblema clave: se usa en la mitad de las partidas o más; imprescindible, en
+// el 80 % o más. Por debajo del 10 %
+// no se enseña. Sin detalle descargado solo se conocen los más usados.
+export function compNeeds(model, comp, detail) {
+  const rows = Object.fromEntries((detail?.itemNames || []).map((i) => [i.itemNames, i]));
+  const inBuilds = comp.builds.flatMap((b) => b.items);
+  const ids = uniq([...Object.keys(rows), ...Object.keys(comp.itemWeights), ...inBuilds]).filter((i) => model.items[i]?.emblem);
+  const board = comp.units.map((id) => ({ id, star: comp.stars.includes(id) ? 3 : 2 }));
+  const active = Object.fromEntries(activeTraits(model, board).map((t) => [t.id, t.n]));
+  const emblems = ids.map((item) => {
+    const rate = rows[item]?.pcnt ?? comp.itemWeights[item] ?? null;
+    const holders = [...(rows[item]?.units || [])].sort((a, b) => b.count - a.count).map((u) => u.units);
+    const unit = [...holders, comp.builds.find((b) => b.items.includes(item))?.unit].find((u) => comp.units.includes(u)) || null;
+    const trait = model.items[item].trait;
+    const n = (active[trait] || 0) + 1;
+    return { item, rate, unit, trait, key: rate >= 0.5, must: rate >= 0.8, reaches: model.traits[trait]?.levels.some((l) => l.min === n && n > 1) ? n : null };
+  }).filter((e) => e.rate === null || e.rate >= 0.1).sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0)).slice(0, 4);
+  // Los aumentos no traen estadísticas: solo se sabe cuáles van con sus atributos.
+  const main = uniq([...emblems.filter((e) => e.key).map((e) => e.trait), ...comp.traits.filter((t) => t.style !== 6 && t.min >= 3).map((t) => t.id)]).slice(0, 2);
+  const augments = model.augments.filter((a) => !a.hero && a.traits.some((t) => main.includes(t))).map((a) => a.id);
+  return { hero: comp.hero, emblems, augments };
 }
 
 // ---------- Colocación ----------
@@ -468,6 +502,13 @@ export function recommend(model, details, state, limit = 6) {
     if (locked.length) {
       score *= 0.93;
       notes.push({ bad: true, text: `${locked.map((c) => model.units[c.id].name).join(' y ')} hay que desbloquearlo: ${model.units[locked[0].id].unlock}` });
+    }
+    for (const e of compNeeds(model, comp, detail).emblems.filter((x) => x.key && !state.items?.[x.item])) {
+      const bag = { ...state.items };
+      const recipe = model.items[e.item].recipe;
+      const canCraft = Boolean(recipe && recipe.every((c) => bag[c]-- > 0));
+      if (!canCraft) score *= e.must ? 0.9 : 0.96;
+      notes.push({ bad: !canCraft, text: canCraft ? `Puedes fabricar su ${model.items[e.item].name}` : `${e.must ? 'Casi siempre se juega' : 'Suele jugarse'} con ${model.items[e.item].name} y aún no lo tienes` });
     }
     if (comp.hero) {
       if (state.hero === comp.hero) { score = Math.min(1, score * 1.2 + 0.05); notes.push({ text: `Usa tu aumento «${comp.heroName}»` }); }

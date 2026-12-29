@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
-  "sha256": "f1bc8505ecd101943e8fc7328c71d116c887a443285e0f8192ee380aa4b0de1c",
-  "notes": "El programa ya se actualiza solo desde este aviso."
+  "version": "1.2.0",
+  "sha256": "963ba95c9b7e916cc23bdeb305aab7a543ba159ace48997bda87e02ccc56aed4",
+  "notes": "Comps desplegables, recetas al pasar el ratón y aviso de emblemas y aumentos."
 }
