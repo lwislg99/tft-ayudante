@@ -165,3 +165,24 @@ test('mejoras al subir de nivel: de 8 a 10, con piezas nuevas y sin deshacer la 
   }
   assert.ok(ten >= 15, `solo ${ten} de 20 comps con recomendación a nivel 10`);
 });
+
+test('captura: códigos únicos y lectura que no se cree lo que no existe', () => {
+  const codes = core.shotCodes(model);
+  const all = [...codes.units, ...codes.items];
+  assert.equal(new Set(all.map((x) => x.code)).size, all.length);
+  assert.ok(codes.units.length > 50 && codes.items.length > 40);
+  const [a, b] = codes.units;
+  const it = codes.items[0];
+  const r = core.parseShot(model, codes, {
+    aviso: ' ', nivel: 12, ronda: '3-2', oro: '44', vida: 'mucha', aumentos: ['No existe', model.augments[0].name],
+    campeones: [
+      { codigo: a.code, nombre: model.units[a.id].name, estrellas: 2, objetos: [it.code, 'O9999'], seguro: true },
+      { codigo: a.code, nombre: model.units[b.id].name, estrellas: 7, objetos: [], seguro: true },
+      { codigo: 'C999', nombre: 'Inventado', estrellas: 1, objetos: [], seguro: true },
+    ],
+    objetos: [{ codigo: it.code, nombre: model.items[it.id].name, seguro: false }],
+  });
+  assert.deepEqual(r.units, [{ id: a.id, star: 2, items: [it.id], sure: true }, { id: b.id, star: 3, items: [], sure: false }]);
+  assert.deepEqual(r.items, [{ id: it.id, sure: false }]);
+  assert.deepEqual([r.level, r.ronda, r.oro, r.vida, r.note, r.augs.length], [0, '3-2', '44', '', '', 1]);
+});

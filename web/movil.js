@@ -78,29 +78,26 @@ function explain(e, sdk) {
   if (e.status >= 500) return 'Claude está saturado ahora mismo. Vuelve a intentarlo.';
   return `Claude ha rechazado la consulta: ${e.error?.error?.message || e.message}`;
 }
-async function advice(body) {
+// Consulta a Claude; done recibe la respuesta ya leída.
+async function ask(system, schema, content, done = (a) => a) {
   const { key, model } = cfg();
   if (!key) return fail('Falta la clave de Claude.', 412);
   const sdk = await import('./anthropic.js');
   const client = new sdk.default({ apiKey: key, dangerouslyAllowBrowser: true, timeout: 2 * MIN });
-  const ids = body.comps.map((c) => c.id);
-  const schema = structuredClone(coach.schema);
-  schema.properties.opciones.items.properties.comp_id.enum = ids;
   let cost = 0;
   try {
     for (let attempt = 0; attempt < 2; attempt++) {
       const msg = await client.beta.messages.create({
-        model: model.id, max_tokens: 16000, system: coach.system,
-        messages: [{ role: 'user', content: JSON.stringify(body) }],
+        model: model.id, max_tokens: 16000, system,
+        messages: [{ role: 'user', content }],
         output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
         ...(model.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
       });
       cost += (msg.usage.input_tokens * model.in + msg.usage.output_tokens * model.out) / 1e6;
-      if (msg.stop_reason === 'refusal') return fail('Claude no ha querido responder a esta consulta. Prueba a cambiar la pregunta.');
+      if (msg.stop_reason === 'refusal') return fail('Claude no ha querido responder a esta consulta. Prueba a cambiarla.');
       if (msg.stop_reason !== 'end_turn') continue; // el formato puede fallar de forma puntual
       try {
-        const answer = JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join(''));
-        answer.opciones = answer.opciones.filter((o) => ids.includes(o.comp_id));
+        const answer = done(JSON.parse(msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('')));
         return json({ answer, cost, model: model.label });
       } catch { /* se repite una vez */ }
     }
@@ -109,6 +106,16 @@ async function advice(body) {
     return fail(explain(e, sdk));
   }
 }
+function advice(body) {
+  const ids = body.comps.map((c) => c.id);
+  const schema = structuredClone(coach.schema);
+  schema.properties.opciones.items.properties.comp_id.enum = ids;
+  return ask(coach.system, schema, JSON.stringify(body), (a) => ({ ...a, opciones: a.opciones.filter((o) => ids.includes(o.comp_id)) }));
+}
+function read({ text, sheets, shots }) {
+  const jpeg = (data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+  return ask(coach.read.system, coach.read.schema, [...sheets.map(jpeg), { type: 'text', text }, ...shots.map(jpeg)]);
+}
 
 export async function api(path, o = {}) {
   const u = new URL(path, location.origin);
@@ -116,5 +123,6 @@ export async function api(path, o = {}) {
   if (u.pathname.startsWith('/api/data/')) return data(u.pathname.slice(10), u.searchParams.has('refresh'));
   if (u.pathname === '/api/ai/config') return config(body);
   if (u.pathname === '/api/ai/advice') return advice(body);
+  if (u.pathname === '/api/ai/read') return read(body);
   return fail('no disponible en el móvil', 404);
 }

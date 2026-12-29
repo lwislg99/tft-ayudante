@@ -118,6 +118,11 @@ type coachFile struct {
 	Models []aiModel       `json:"models"`
 	System string          `json:"system"`
 	Schema json.RawMessage `json:"schema"`
+	// Read es lo mismo para leer capturas de pantalla.
+	Read struct {
+		System string         `json:"system"`
+		Schema map[string]any `json:"schema"`
+	} `json:"read"`
 }
 
 var coach = func() (c coachFile) {
@@ -180,6 +185,62 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 		valid[c.ID] = true
 	}
 
+	var answer aiAnswer
+	cost, label, ok := a.ask(w, r, coach.System, aiSchema(ids), []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaTextBlock(string(body))}, &answer)
+	if !ok {
+		return
+	}
+	kept := answer.Options[:0]
+	for _, o := range answer.Options {
+		if valid[o.CompID] {
+			kept = append(kept, o)
+		}
+	}
+	answer.Options = kept
+	writeJSON(w, map[string]any{"answer": answer, "cost": cost, "model": label})
+}
+
+// maxShots: tres capturas y las dos láminas de referencia.
+const maxShots = 5
+
+// serveRead lee capturas: el navegador manda las imágenes ya reducidas y la
+// lista de códigos, y recibe lo que Claude ha visto.
+func (a *aiService) serveRead(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
+		return
+	}
+	var in struct {
+		Text   string   `json:"text"`
+		Sheets []string `json:"sheets"`
+		Shots  []string `json:"shots"`
+	}
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 24<<20)).Decode(&in)
+	if err != nil || len(in.Shots) == 0 || len(in.Shots)+len(in.Sheets) > maxShots {
+		http.Error(w, "petición no válida", http.StatusBadRequest)
+		return
+	}
+	jpeg := func(data string) anthropic.BetaContentBlockParamUnion {
+		return anthropic.NewBetaImageBlock(anthropic.BetaBase64ImageSourceParam{Data: data, MediaType: anthropic.BetaBase64ImageSourceMediaTypeImageJPEG})
+	}
+	var blocks []anthropic.BetaContentBlockParamUnion
+	for _, x := range in.Sheets {
+		blocks = append(blocks, jpeg(x))
+	}
+	blocks = append(blocks, anthropic.NewBetaTextBlock(in.Text))
+	for _, x := range in.Shots {
+		blocks = append(blocks, jpeg(x))
+	}
+	var answer map[string]any
+	cost, label, ok := a.ask(w, r, coach.Read.System, coach.Read.Schema, blocks, &answer)
+	if ok {
+		writeJSON(w, map[string]any{"answer": answer, "cost": cost, "model": label})
+	}
+}
+
+// ask consulta a Claude y deja la respuesta en out. Si falla, responde con el
+// error y devuelve false.
+func (a *aiService) ask(w http.ResponseWriter, r *http.Request, system string, schema map[string]any, blocks []anthropic.BetaContentBlockParamUnion, out any) (cost float64, label string, ok bool) {
 	cfg := a.config()
 	if cfg.Key == "" && !hasEnvCredentials() {
 		http.Error(w, "Falta la clave de Claude.", http.StatusPreconditionFailed)
@@ -194,12 +255,12 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 	params := anthropic.BetaMessageNewParams{
 		Model:     anthropic.Model(model.ID),
 		MaxTokens: 16000,
-		System:    []anthropic.BetaTextBlockParam{{Text: coach.System}},
-		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(anthropic.NewBetaTextBlock(string(body)))},
+		System:    []anthropic.BetaTextBlockParam{{Text: system}},
+		Messages:  []anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(blocks...)},
 		OutputConfig: anthropic.BetaOutputConfigParam{
-			// Equilibrio entre pensar bien la jugada y responder dentro de la ronda.
+			// Equilibrio entre pensar bien y responder dentro de la ronda.
 			Effort: anthropic.BetaOutputConfigEffortMedium,
-			Format: anthropic.BetaJSONOutputFormatParam{Schema: aiSchema(ids)},
+			Format: anthropic.BetaJSONOutputFormatParam{Schema: schema},
 		},
 	}
 	if model.Fallback {
@@ -209,9 +270,8 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()
 
-	var answer aiAnswer
-	var cost float64
-	for attempt := 0; ; attempt++ {
+	// El formato puede fallar de forma puntual: se repite una vez.
+	for attempt := 0; attempt < 2; attempt++ {
 		msg, err := client.Beta.Messages.New(ctx, params)
 		if err != nil {
 			status, text := aiError(err)
@@ -220,7 +280,7 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 		}
 		cost += (float64(msg.Usage.InputTokens)*model.In + float64(msg.Usage.OutputTokens)*model.Out) / 1e6
 		if msg.StopReason == anthropic.BetaStopReasonRefusal {
-			http.Error(w, "Claude no ha querido responder a esta consulta. Prueba a cambiar la pregunta.", http.StatusBadGateway)
+			http.Error(w, "Claude no ha querido responder a esta consulta. Prueba a cambiarla.", http.StatusBadGateway)
 			return
 		}
 		var text strings.Builder
@@ -229,23 +289,12 @@ func (a *aiService) serveAdvice(w http.ResponseWriter, r *http.Request) {
 				text.WriteString(t.Text)
 			}
 		}
-		if msg.StopReason == anthropic.BetaStopReasonEndTurn && json.Unmarshal([]byte(text.String()), &answer) == nil {
-			break
-		}
-		// El formato puede fallar de forma puntual: se repite una vez.
-		if attempt == 1 {
-			http.Error(w, "La respuesta de Claude ha llegado incompleta. Vuelve a intentarlo.", http.StatusBadGateway)
-			return
+		if msg.StopReason == anthropic.BetaStopReasonEndTurn && json.Unmarshal([]byte(text.String()), out) == nil {
+			return cost, model.Label, true
 		}
 	}
-	kept := answer.Options[:0]
-	for _, o := range answer.Options {
-		if valid[o.CompID] {
-			kept = append(kept, o)
-		}
-	}
-	answer.Options = kept
-	writeJSON(w, map[string]any{"answer": answer, "cost": cost, "model": model.Label})
+	http.Error(w, "La respuesta de Claude ha llegado incompleta. Vuelve a intentarlo.", http.StatusBadGateway)
+	return
 }
 
 func aiError(err error) (int, string) {

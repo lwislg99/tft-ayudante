@@ -25,6 +25,9 @@ inicio. No necesita el PC. Toca un campeón u objeto para ver su ficha; en los q
 sirven para apuntar, mantén pulsado. La clave de Claude se pone aparte en el móvil.
 (GitHub: Settings > Pages > Deploy from a branch > main > / (root).)
 
+Capturas: en Partida, pega una captura (Ctrl+V) o súbela y Claude apunta lo que ve.
+La imagen se envía a Claude con tu clave. Revisa lo leído antes de usarlo.
+
 Datos: MetaTFT. Se actualizan al abrir y cada hora.
 Programa: si hay una versión nueva sale un aviso arriba; pulsa «Actualizar programa».
 Si TFT está instalado en una carpeta poco habitual y sale "TFT cerrado", crea la

@@ -97,6 +97,7 @@ func newHandler(store *store, up *updater, addr string) http.Handler {
 	ai := newAI()
 	mux.HandleFunc("/api/ai/config", ai.serveConfig)
 	mux.HandleFunc("/api/ai/advice", ai.serveAdvice)
+	mux.HandleFunc("/api/ai/read", ai.serveRead)
 	mux.HandleFunc("/api/client", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, readClientStatus())
 	})

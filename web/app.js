@@ -289,6 +289,7 @@ const heroes = () => M.comps.filter((c) => c.hero).reduce((m, c) => m.set(c.hero
 VIEWS.game = () => {
   const G = S.game;
   main.innerHTML = `<div class="game"><aside class="panel side stack"><div class="row"><h2>Tu partida</h2><button class="btn" data-act="pipEntry" style="margin-left:auto">Ventana flotante</button><button class="btn" data-act="newGame">Partida nueva</button></div>
+    <div id="shot" class="stack" style="gap:8px">${shotHTML()}</div>
     <div><h3 id="lv">Nivel</h3>${levelHTML()}</div>
     <div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 66)}${extraField('oro', 'Oro', '30', 62)}${extraField('vida', 'Vida', '78', 62)}</div>
     <div class="stack" style="gap:6px"><h3>Tus campeones</h3>${ownedHTML()}
@@ -378,6 +379,112 @@ function drawGame() {
   $('#recs').scrollTop = r;
 }
 
+// ---------- Captura de pantalla ----------
+const SHOT = { busy: false, error: '', found: null, cost: 0, undo: null };
+let sheets = null;
+const b64 = (canvas, q) => canvas.toDataURL('image/jpeg', q).split(',')[1];
+// Lámina con cada retrato y su código, para que Claude compare y no adivine.
+async function sheet(kind, list, cols, size) {
+  const cv = document.createElement('canvas');
+  const [w, h] = [size + 12, size + 28];
+  cv.width = cols * w;
+  cv.height = Math.ceil(list.length / cols) * h;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.fillStyle = '#000';
+  g.font = 'bold 18px sans-serif';
+  g.textAlign = 'center';
+  await Promise.all(list.map(({ code, id }, n) => new Promise((done) => {
+    const [x, y] = [(n % cols) * w, Math.floor(n / cols) * h];
+    g.fillText(code, x + w / 2, y + size + 22);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => { g.drawImage(im, x + 6, y + 4, size, size); done(); };
+    im.onerror = done; // sin esa imagen queda su código en la lista
+    im.src = `${IMG}${kind}/${id.toLowerCase()}.png${LOCAL ? '' : '?c'}`; // otra URL: la copia sin CORS de la caché no vale
+  })));
+  return b64(cv, 0.88);
+}
+async function shrink(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('No se puede abrir esa imagen. Prueba con una captura en PNG o JPG.'); }
+  const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height)); // lo máximo que Claude aprovecha
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(bmp.width * k);
+  cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  bmp.close();
+  return b64(cv, 0.92);
+}
+function drawShot() {
+  for (const doc of [document, pipWin && !pipWin.closed ? pipWin.document : null]) { const el = doc?.querySelector('#shot'); if (el) el.innerHTML = shotHTML(); }
+}
+async function readShots(files) {
+  const pics = [...files].filter((f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic)$/i.test(f.name)).slice(0, 3);
+  if (!pics.length || SHOT.busy || !M) return;
+  if (!AI.cfg?.ready) { SHOT.error = 'Para leer capturas, conecta antes tu clave en «Conectar con Claude».'; return drawShot(); }
+  Object.assign(SHOT, { busy: true, error: '', found: null, undo: null });
+  drawShot();
+  try {
+    const codes = core.shotCodes(M);
+    const key = `${M.set}|${S.lang}`;
+    if (sheets?.key !== key) sheets = { key, data: await Promise.all([sheet('champions', codes.units, 12, 100), sheet('items', codes.items, 16, 64)]) };
+    const r = await post('/api/ai/read', { text: `${core.shotLegend(M, codes)}\n\nCapturas del jugador:`, sheets: sheets.data, shots: await Promise.all(pics.map(shrink)) });
+    if (!r.ok) throw new Error((await r.text()).trim());
+    const { answer, cost } = await r.json();
+    SHOT.found = core.parseShot(M, codes, answer);
+    SHOT.cost = cost;
+  } catch (e) { SHOT.error = e.message; }
+  SHOT.busy = false;
+  drawShot();
+}
+function shotHTML() {
+  const f = SHOT.found;
+  const any = f && (f.units.length || f.items.length || f.level || f.oro || f.vida || f.ronda || f.augs.length);
+  const facts = f ? [f.level && `Nivel ${f.level}`, f.ronda && `Ronda ${f.ronda}`, f.oro && `${f.oro} de oro`, f.vida && `${f.vida} de vida`].filter(Boolean) : [];
+  const chip = (list, x, n, pic, name) => `<button class="btn small ${x.sure ? '' : 'doubt'}" data-act="shotDrop" data-list="${list}" data-n="${n}" aria-label="Quitar ${esc(name)}${x.sure ? '' : ', dudoso'}">${pic}${x.sure ? '' : '¿'}${esc(name)}${x.sure ? '' : '?'}${x.star ? ` <span class="stars">${'★'.repeat(x.star)}</span>` : ''}${(x.items || []).map((i) => itemImg(i, 20)).join('')} ×</button>`;
+  return `<label class="btn shotbtn ${SHOT.busy ? 'busy' : ''}">${SHOT.busy ? 'Leyendo tu captura…' : LOCAL && !matchMedia('(pointer: coarse)').matches ? 'Pega una captura (Ctrl+V) o súbela' : 'Subir captura de la partida'}<input type="file" accept="image/*" multiple data-shot ${SHOT.busy ? 'disabled' : ''}></label>
+    ${SHOT.error ? `<p class="bad small" role="alert">${esc(SHOT.error)}</p>` : ''}
+    ${SHOT.undo ? '<p class="small">Partida rellenada con tu captura. <button class="btn small" data-act="shotUndo">Deshacer</button></p>' : ''}
+    ${f ? `<div class="stack found" style="gap:8px"><h3>${any ? 'Esto es lo que he visto' : 'No he podido leer nada'}</h3>${f.note ? `<p class="small need-check">${esc(f.note)}</p>` : ''}
+      ${any ? `<p class="small muted">Pulsa lo que esté mal para quitarlo.${[...f.units, ...f.items].some((x) => !x.sure) ? ' Lo que va entre ¿? es dudoso.' : ''}</p>` : ''}
+      ${facts.length ? `<p class="small"><b>${facts.join(' · ')}</b></p>` : ''}
+      ${f.units.length ? `<div class="chips">${f.units.map((u, n) => chip('units', u, n, img('champions', u.id, '', ''), M.units[u.id].name)).join('')}</div>` : ''}
+      ${f.items.length ? `<span class="small muted">Objetos sueltos</span><div class="chips">${f.items.map((i, n) => chip('items', i, n, itemImg(i.id, 24), M.items[i.id].name)).join('')}</div>` : ''}
+      ${f.augs.length ? `<p class="small">Aumentos: ${f.augs.map((a) => esc(M.augments.find((x) => x.id === a).name)).join(', ')}</p>` : ''}
+      <div class="row">${any ? '<button class="btn main" data-act="shotUse">Usar esto</button><button class="btn" data-act="shotAsk">Usar y pedir consejo</button>' : ''}<button class="btn" data-act="shotClose">Descartar</button></div>
+      <p class="small muted">Leerla ha costado unos ${dec(SHOT.cost, 3)} $</p></div>` : ''}`;
+}
+// Sustituye solo lo que se ha visto: sin objetos en la captura, se quedan los tuyos.
+function useShot() {
+  const f = SHOT.found;
+  const G = S.game;
+  const undo = structuredClone(G);
+  if (f.units.length) G.units = f.units.map(({ id, star, items }) => ({ id, star, items }));
+  const all = [...f.units.flatMap((u) => u.items), ...f.items.map((i) => i.id)];
+  if (all.length) G.items = all.reduce((o, i) => ({ ...o, [i]: (o[i] || 0) + 1 }), {});
+  if (f.level) G.level = f.level;
+  for (const k of ['ronda', 'oro', 'vida']) if (f[k]) (G.extra ||= {})[k] = f[k];
+  for (const a of f.augs) { if (a.endsWith('_HeroAugment')) G.hero = a; else if (!(G.augs ||= []).includes(a)) G.augs.push(a); }
+  Object.assign(SHOT, { found: null, undo });
+  setGame();
+}
+function bindShots(doc) {
+  const take = (e, files) => {
+    if (![...(files || [])].some((x) => x.type.startsWith('image/'))) return;
+    e.preventDefault();
+    if (doc === document && S.view !== 'game') document.querySelector('[data-view=game]').click();
+    if (doc !== document && pipTab !== 'entry') { pipTab = 'entry'; drawPip(true); }
+    readShots(files);
+  };
+  doc.addEventListener('paste', (e) => take(e, e.clipboardData?.files));
+  doc.addEventListener('dragover', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
+  doc.addEventListener('drop', (e) => take(e, e.dataTransfer?.files));
+  doc.addEventListener('change', (e) => { if (e.target.matches?.('[data-shot]')) readShots([...e.target.files]); });
+}
+bindShots(document);
+
 // ---------- Claude ----------
 const AI = { cfg: null, busy: false, setup: false, result: null, error: '' };
 const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-TFT-Ayudante': '1' }, body: JSON.stringify(body) });
@@ -438,7 +545,7 @@ function aiPayload() {
   const it = (i) => M.items[i]?.name || i;
   return {
     jugador: {
-      nivel: G.level, campeones: G.units.map((u) => ({ nombre: n(u.id), estrellas: u.star, coste: M.units[u.id].cost })),
+      nivel: G.level, campeones: G.units.map((u) => ({ nombre: n(u.id), estrellas: u.star, coste: M.units[u.id].cost, lleva_puesto: u.items?.filter((i) => G.items[i]).map(it) })),
       objetos: Object.entries(G.items).map(([i, c]) => ({ nombre: it(i), cantidad: c })),
       informacion_para_decidir: Math.round(core.evidence(M, G) * 100) / 100,
       aumentos: myAugs().map((a) => ({ nombre: a.name, efecto: a.desc.slice(0, 400), atributos: a.traits.map((t) => M.traits[t]?.name).filter(Boolean), heroico: a.hero || undefined })),
@@ -582,7 +689,7 @@ function drawAugments() {
 // ---------- Ventana flotante (siempre encima) ----------
 // Dos pestañas: «Apuntar» (la partida) y «Guía» (la comp fijada).
 let pipTab = 'entry';
-const PIP_ACTS = new Set(['code', 'pip', 'pipTab', 'level', 'addUnit', 'star', 'rmUnit', 'addItem', 'rmItem', 'codeIds']);
+const PIP_ACTS = new Set(['code', 'pip', 'pipTab', 'level', 'addUnit', 'star', 'rmUnit', 'addItem', 'rmItem', 'codeIds', 'shotDrop', 'shotUse', 'shotAsk', 'shotClose', 'shotUndo']);
 async function openPip(tab, id) {
   pipTab = tab;
   if (id) { S.pin = id; save('pin', id); }
@@ -607,6 +714,7 @@ function setupPip(doc) {
   doc.body.className = 'pip';
   doc.body.innerHTML = '<div id="proot"></div><div id="tip" popover="manual" role="tooltip"></div>';
   bindTips(doc);
+  bindShots(doc);
   doc.addEventListener('contextmenu', onContext);
   doc.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
@@ -639,7 +747,7 @@ function pipPicks() {
   return playable().filter((u) => !q || core.normalizeText(u.name).includes(q)).map((u) => unit(u.id, { size: 34, noName: true, act: 'addUnit' })).join('') || '<span class="muted small">Ningún campeón se llama así.</span>';
 }
 function pipEntryHTML() {
-  return `${levelHTML()}<div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 62)}${extraField('oro', 'Oro', '30', 58)}${extraField('vida', 'Vida', '78', 58)}</div>
+  return `<div id="shot" class="stack" style="gap:8px">${shotHTML()}</div>${levelHTML()}<div class="row" style="align-items:end">${extraField('ronda', 'Ronda', '3-2', 62)}${extraField('oro', 'Oro', '30', 58)}${extraField('vida', 'Vida', '78', 58)}</div>
     ${ownedHTML()}
     <label class="sr" for="pq">Añadir campeón</label><input id="pq" type="search" placeholder="Escribe un campeón y pulsa Intro" value="${esc(pipQuery)}" autocomplete="off">
     <div id="ppicks" class="picks">${pipPicks()}</div>
@@ -808,7 +916,17 @@ const ACTS = {
   aiSetup: () => { AI.setup = !AI.setup; AI.error = ''; drawAI(); },
   aiForget: async () => { if (!confirm('¿Borrar la clave de Claude de este dispositivo?')) return; try { await aiConfig({ key: '' }); } catch (e) { AI.error = e.message; } drawAI(); },
   // Partida
-  newGame: () => { AI.result = null; AI.error = ''; S.game = newGame(); S.search.game = ''; setGame(); },
+  shotDrop: (d) => { SHOT.found[d.list].splice(d.n, 1); drawShot(); },
+  shotUse: () => useShot(),
+  shotAsk: () => {
+    useShot();
+    if (S.view !== 'game') document.querySelector('[data-view=game]').click();
+    askClaude();
+    $('#ai')?.scrollIntoView({ block: 'start' });
+  },
+  shotClose: () => { SHOT.found = null; drawShot(); },
+  shotUndo: () => { S.game = SHOT.undo; SHOT.undo = null; setGame(); },
+  newGame: () => { Object.assign(SHOT, { found: null, undo: null, error: '' }); AI.result = null; AI.error = ''; S.game = newGame(); S.search.game = ''; setGame(); },
   level: (d) => { S.game.level = Number(d.n); setGame(); },
   addAug: (d) => {
     if (d.id.endsWith('_HeroAugment')) S.game.hero = d.id;

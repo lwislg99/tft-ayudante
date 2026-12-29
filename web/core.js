@@ -601,6 +601,47 @@ export function lateBoards(model, comp, detail, level, limit = 3) {
 export const latePlan = (model, comp, detail, limit) =>
   [8, 9, 10].filter((l) => l > comp.units.length).map((level) => ({ level, boards: lateBoards(model, comp, detail, level, limit) })).filter((x) => x.boards.length);
 
+// Códigos cortos para que Claude identifique campeones y objetos sin errores de
+// nombre (hay campeones con dos versiones que se llaman igual).
+export function shotCodes(model) {
+  const units = Object.values(model.units).filter((u) => u.playable).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+  const rank = (i) => (i.component ? 0 : i.recipe ? 1 : i.emblem ? 2 : 3);
+  const items = Object.values(model.items).filter((i) => i.component || i.recipe || i.emblem || i.artifact || i.radiant).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  return { units: units.map((u, n) => ({ code: `C${n + 1}`, id: u.id })), items: items.map((i, n) => ({ code: `O${n + 1}`, id: i.id })) };
+}
+export const shotLegend = (model, codes) => `Campeones (código: nombre, coste, atributos)\n${codes.units.map(({ code, id }) => { const u = model.units[id]; return `${code}: ${u.name}, ${u.cost}, ${u.traits.map((t) => model.traits[t]?.name).filter(Boolean).join(' / ')}`; }).join('\n')}\n\nObjetos (código: nombre)\n${codes.items.map(({ code, id }) => `${code}: ${model.items[id].name}`).join('\n')}`;
+// Pasa a datos de la app lo que Claude ha leído; lo que no existe se descarta y
+// lo que no cuadra (código de uno y nombre de otro) queda como dudoso.
+export function parseShot(model, codes, raw) {
+  const finder = (list, info) => (code, name) => {
+    const same = (id) => normalizeText(info[id].name) === normalizeText(name || '');
+    const byCode = list.find((x) => x.code === String(code).trim().toUpperCase())?.id;
+    if (byCode && (!name || same(byCode))) return { id: byCode, ok: true };
+    const byName = list.find((x) => same(x.id))?.id;
+    return byName || byCode ? { id: byName || byCode, ok: false } : null;
+  };
+  const unit = finder(codes.units, model.units);
+  const item = finder(codes.items, model.items);
+  const units = [];
+  const items = [];
+  for (const c of raw.campeones || []) {
+    const u = unit(c.codigo, c.nombre);
+    if (!u) continue;
+    const held = (c.objetos || []).map((x) => item(x)?.id).filter(Boolean).slice(0, 3);
+    units.push({ id: u.id, star: Math.min(3, Math.max(1, c.estrellas || 1)), items: held, sure: u.ok && c.seguro !== false });
+  }
+  for (const o of raw.objetos || []) {
+    const i = item(o.codigo, o.nombre);
+    if (i) items.push({ id: i.id, sure: i.ok && o.seguro !== false });
+  }
+  const num = (v, max) => { const n = String(v ?? '').match(/^\s*(\d{1,3})\s*$/)?.[1]; return n && Number(n) <= max ? String(Number(n)) : ''; };
+  const augs = (raw.aumentos || []).map((n) => model.augments.find((a) => normalizeText(a.name) === normalizeText(n))?.id).filter(Boolean);
+  return {
+    units, items, augs: uniq(augs), level: raw.nivel >= 1 && raw.nivel <= 10 ? Math.max(3, raw.nivel) : 0,
+    ronda: String(raw.ronda || '').match(/^\s*(\d-\d)\s*$/)?.[1] || '', oro: num(raw.oro, 999), vida: num(raw.vida, 100), note: String(raw.aviso || '').trim(),
+  };
+}
+
 // Los niveles de la fuente llegan como fase-ronda en la que se alcanzan.
 export const levelCurve = (detail) =>
   (detail?.levels || []).filter((l) => l.stage && l.round).map((l) => ({ level: Number(l.level), at: `${l.stage}-${l.round}` }));

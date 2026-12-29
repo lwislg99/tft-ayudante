@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
-  "sha256": "15f59583ad51475b43f86001939e2bc9ed2a382fe56a5e3c71e6b6adfa6f8525",
-  "notes": "Copia el tablero de cada nivel desde «Cómo llegar» y «Qué poner ahora»."
+  "version": "1.7.0",
+  "sha256": "1ed7f9862adc3b9d7a55682b131528e0e5cbd761882e40d51ee0b5e93a152de9",
+  "notes": "Pega o sube una captura de tu partida y Claude apunta tus campeones y objetos por ti."
 }

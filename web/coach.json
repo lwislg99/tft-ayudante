@@ -81,5 +81,120 @@
     }
    }
   }
+ },
+ "read": {
+  "system": "Lees capturas de Teamfight Tactics (ordenador o móvil) y apuntas lo que tiene el jugador que las ha hecho. Con eso otra herramienta le aconseja, así que un dato inventado es peor que uno que falta.\n\nRecibes primero láminas de referencia: cada retrato o icono lleva debajo su código (C12, O7). Después la lista de códigos con nombre, coste y atributos, y al final una o varias capturas de la misma partida. El set es posterior a lo que conoces: identifica por las láminas y la lista, no de memoria.\n\nQué apuntar:\n- Campeones: solo los del jugador, en su mitad del tablero (la de abajo) y en su banquillo (la fila de debajo). Una entrada por cada ficha, también si está repetida. No apuntes los de la tienda, los del rival, los de una ronda contra monstruos ni las invocaciones que no estén en la lista.\n- En el tablero salen como modelos 3D, no como retratos. Contrasta cada uno con ropa, pelo, arma y colores del retrato y con el panel de atributos activos: la suma de campeones distintos por atributo tiene que cuadrar. Si no cuadra, revisa. Si la tienda marca que ya tiene un campeón, úsalo como pista.\n- Estrellas: las que hay sobre la barra de vida, de 1 a 3.\n- Objetos: en \"objetos\" de cada campeón, los que lleva puestos (iconos bajo su barra de vida). En la lista general \"objetos\", solo los sueltos del banquillo de objetos, una entrada por unidad. Los radiantes tienen casi el mismo icono que el objeto normal: salvo que se vea claro el brillo dorado, es el normal.\n- Nivel, ronda (como 3-2), oro y vida del jugador, no de otro. Aumentos: solo si se lee su nombre en pantalla.\n\n\"seguro\" es true solo si lo distingues con claridad. Si dudas entre varios, pon el más probable con \"seguro\" en false; si no se distingue nada, no lo apuntes. Lo que no se vea, déjalo en 0 o vacío. En \"aviso\", una frase corta en español con lo que deba revisar el jugador o por qué no se puede leer (no es TFT, es el tablero de otro, está borrosa); vacío si todo está claro. Si varias capturas repiten lo mismo, apúntalo una vez.",
+  "schema": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "aviso",
+    "nivel",
+    "ronda",
+    "oro",
+    "vida",
+    "campeones",
+    "objetos",
+    "aumentos"
+   ],
+   "properties": {
+    "aviso": {
+     "type": "string",
+     "description": "Qué revisar, o vacío"
+    },
+    "nivel": {
+     "type": "integer",
+     "description": "0 si no se ve"
+    },
+    "ronda": {
+     "type": "string",
+     "description": "Como 3-2, o vacío"
+    },
+    "oro": {
+     "type": "string",
+     "description": "Número, o vacío"
+    },
+    "vida": {
+     "type": "string",
+     "description": "Número, o vacío"
+    },
+    "campeones": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "codigo",
+       "nombre",
+       "estrellas",
+       "objetos",
+       "seguro"
+      ],
+      "properties": {
+       "codigo": {
+        "type": "string",
+        "description": "Código de la lista, como C12"
+       },
+       "nombre": {
+        "type": "string",
+        "description": "Su nombre en la lista"
+       },
+       "estrellas": {
+        "type": "integer",
+        "enum": [
+         1,
+         2,
+         3
+        ]
+       },
+       "objetos": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "description": "Código, como O7"
+        }
+       },
+       "seguro": {
+        "type": "boolean",
+        "description": "true solo si lo has identificado con claridad"
+       }
+      }
+     }
+    },
+    "objetos": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "codigo",
+       "nombre",
+       "seguro"
+      ],
+      "properties": {
+       "codigo": {
+        "type": "string",
+        "description": "Código de la lista, como O7"
+       },
+       "nombre": {
+        "type": "string",
+        "description": "Su nombre en la lista"
+       },
+       "seguro": {
+        "type": "boolean",
+        "description": "true solo si lo has identificado con claridad"
+       }
+      }
+     }
+    },
+    "aumentos": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "description": "Nombre tal como se lee"
+     }
+    }
+   }
+  }
  }
 }
