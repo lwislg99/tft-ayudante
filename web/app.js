@@ -223,11 +223,13 @@ function lateHTML(c, detail, state) {
       <span class="small"><span class="good">Añade ${names(b.add)}</span>${b.drop.length ? ` <span class="bad">· Quita ${names(b.drop)}</span>` : ''}<br><span class="muted">puesto medio ${dec(b.avg, 1)} · ${b.count.toLocaleString('es')} partidas${b.count < 30 ? ' (pocas)' : ''}${b.gains.length ? ` · activa ${b.gains.slice(0, 2).map((t) => `${t.min} ${esc(M.traits[t.id].name)}`).join(' y ')}` : ''}</span></span>
       <button class="btn small" data-act="codeIds" data-ids="${b.units.join(',')}" aria-label="Copiar código con ${names(b.add)}">Copiar</button></div>`).join('')}</div></div>`).join('')}</div>${no10}`;
 }
+// Copia un tablero suelto para pegarlo en el planificador de TFT.
+const copyIds = (ids, what) => `<button class="btn small copy" data-act="codeIds" data-ids="${ids.join(',')}" aria-label="Copiar código: ${esc(what)}">Copiar</button>`;
 function stepsHTML(c, detail, state) {
   const steps = core.transitionPlan(M, c, detail, state);
   return `<div class="steps">${steps.map((s) => `<div class="step"><b>${s.final ? 'Comp final' : `Nivel ${s.level}`}${s.win ? `<br><span class="small muted" style="font-weight:400">gana ${pct(s.win)} de rondas</span>` : ''}</b>
     <div class="stack" style="gap:5px"><div class="units">${s.units.map((u) => unit(u, { size: 38, noName: true, comp: c.id, cls: s.add.includes(u) ? '' : 'have', star: s.final && c.stars.includes(u) ? 3 : 0 })).join('')}</div>
-    <span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span></div></div>`).join('')}</div>${lateHTML(c, detail, state)}`;
+    <div class="stepfoot"><span class="small">${s.add.length ? `<span class="good">Añade ${esc(s.add.map((u) => M.units[u].name).join(', '))}</span>` : 'Ya lo tienes completo'}${s.drop.length ? ` <span class="bad">· Quita ${esc(s.drop.map((u) => M.units[u].name).join(', '))}</span>` : ''}</span>${copyIds(s.units, s.final ? 'comp final' : `nivel ${s.level}`)}</div></div></div>`).join('')}</div>${lateHTML(c, detail, state)}`;
 }
 const augImg = (id, size) => `<img class="it" style="--s:${size}px" src="${IMG}augments/${esc(id.toLowerCase())}.png" alt="" data-tip="a:${esc(id)}" loading="lazy" draggable="false">`;
 // Emblemas y aumentos que pide la comp.
@@ -324,7 +326,7 @@ function paintRecs() {
       .map((b) => ({ ...b, have: b.units.filter((u) => owned.has(u)).length }))
       .sort((a, b) => b.have - a.have || a.avg - b.avg);
     const top = core.distinctBoards(boards, 3).filter((b) => b.have);
-    if (top.length) now = `<div class="panel stack"><h2>Qué poner ahora (nivel ${Math.max(4, G.level)})</h2><div class="steps">${top.map((b) => `<div class="step"><b>${b.have} de ${b.units.length}<br><span class="small muted" style="font-weight:400">${b.win ? `gana ${pct(b.win)} de rondas` : `puesto medio ${dec(b.avg, 1)}`}</span></b><div class="units">${b.units.map((u) => unit(u, { size: 42, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</div></div>`).join('')}</div></div>`;
+    if (top.length) now = `<div class="panel stack"><h2>Qué poner ahora (nivel ${Math.max(4, G.level)})</h2><div class="steps">${top.map((b) => `<div class="step"><b>${b.have} de ${b.units.length}<br><span class="small muted" style="font-weight:400">${b.win ? `gana ${pct(b.win)} de rondas` : `puesto medio ${dec(b.avg, 1)}`}</span></b><div class="stepfoot"><span class="units">${b.units.map((u) => unit(u, { size: 42, cls: owned.has(u) ? 'have' : 'miss' })).join('')}</span>${copyIds(b.units, `tablero de nivel ${Math.max(4, G.level)}`)}</div></div>`).join('')}</div></div>`;
   }
   $('#recs').innerHTML = `<div id="ai" class="panel stack">${aiHTML()}</div><div class="head" style="margin:0"><div><h1>${empty ? 'Las mejores comps para empezar' : 'A qué puedes transicionar'}</h1><p>${empty ? 'Añade tus campeones y objetos a la izquierda y la lista se adaptará a lo que tienes.' : core.evidence(M, G) < 0.45 ? 'Aún es pronto para decidirte: juega el tablero más fuerte que puedas y guarda componentes. Por ahora pesa más lo buena que es cada comp que lo que llevas.' : 'Según las copias de tus campeones clave, tus objetos, tu nivel y lo fuerte que está cada comp. En verde lo que ya tienes, apagado lo que falta.'}</p></div><span id="progress" class="small muted">${progressText()}</span></div>
     ${now}${recs.map((r, i) => recHTML(r, owned, empty, i === 0)).join('')}`;

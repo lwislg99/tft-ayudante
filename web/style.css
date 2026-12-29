@@ -208,3 +208,5 @@ body.pip #tip .ability { display: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips .btn { display: inline-flex; align-items: center; gap: 6px; text-align: left; } .chips img { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; } .chips .stars { color: var(--accent); }
 #ai textarea { width: 100%; min-width: 0; resize: vertical; font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; } #augq { width: 100%; max-width: 420px; }
 @media (pointer: coarse) { #ai textarea { font-size: 16px; } }
+
+.stepfoot { display: flex; gap: 6px 10px; align-items: center; } .stepfoot > span { flex: 1; min-width: 0; } .copy { flex: none; }

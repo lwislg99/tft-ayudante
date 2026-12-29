@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
-  "sha256": "c9f082f254d981d2f2a4bcb1cc2ea6ff1c50785ff83cdaa8eba93e8dcd3003d7",
-  "notes": "Cuéntale a Claude cómo va tu partida, elige tus aumentos y marca quién tienes a 2 estrellas."
+  "version": "1.6.1",
+  "sha256": "15f59583ad51475b43f86001939e2bc9ed2a382fe56a5e3c71e6b6adfa6f8525",
+  "notes": "Copia el tablero de cada nivel desde «Cómo llegar» y «Qué poner ahora»."
 }
