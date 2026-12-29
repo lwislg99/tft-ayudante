@@ -674,7 +674,7 @@ function go(view) { S.view = view; save('view', view); render(); scrollTo(0, 0);
 $('#nav').addEventListener('click', (e) => { if (e.target.dataset.view) go(e.target.dataset.view); });
 $('#lang').value = S.lang;
 $('#lang').onchange = (e) => { S.lang = e.target.value; save('lang', S.lang); loadAll(); };
-$('#refresh').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Actualizando…'; await loadAll(true); b.disabled = false; b.textContent = 'Actualizar'; };
+$('#refresh').onclick = async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Actualizando…'; await loadAll(true); b.disabled = false; b.textContent = 'Actualizar datos'; };
 
 // ---------- Cliente de TFT ----------
 const PHASES = { None: 'TFT abierto', Lobby: 'En la sala', Matchmaking: 'Buscando partida', ReadyCheck: '¡Partida encontrada!', InProgress: 'En partida', Reconnect: 'Partida en curso', WaitingForStats: 'Fin de la partida', PreEndOfGame: 'Fin de la partida', EndOfGame: 'Fin de la partida' };
@@ -701,3 +701,34 @@ pollClient();
 setInterval(pollClient, 5000);
 setInterval(() => loadAll(), 3600e3);
 loadAll();
+
+// ---------- Actualización del programa ----------
+const updateBar = document.querySelector('#update');
+async function checkUpdate() {
+  if (updateBar.dataset.busy) return;
+  try {
+    const v = await (await fetch('/api/update')).json();
+    updateBar.hidden = !v.available;
+    if (v.available) updateBar.innerHTML = `<b>Hay una versión nueva (${esc(v.latest)}).</b> ${esc(v.notes || '')} <button class="btn main small" id="doUpdate">Actualizar programa</button>`;
+  } catch { /* el programa se ha cerrado */ }
+}
+updateBar.addEventListener('click', async (e) => {
+  if (e.target.id !== 'doUpdate') return;
+  updateBar.dataset.busy = '1';
+  updateBar.textContent = 'Actualizando el programa. No cierres nada, tarda unos segundos…';
+  try {
+    const res = await post('/api/update', {});
+    if (!res.ok) throw new Error(await res.text());
+    const { version } = await res.json();
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 750));
+      try { if ((await (await fetch('/api/update')).json()).version === version) return location.reload(); } catch { /* reiniciando */ }
+    }
+    throw new Error('El programa ya está actualizado, pero no se ha abierto solo. Vuelve a abrirlo.');
+  } catch (err) {
+    updateBar.textContent = err.message;
+    delete updateBar.dataset.busy;
+  }
+});
+checkUpdate();
+setInterval(checkUpdate, 3600e3);

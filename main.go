@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,10 +52,21 @@ func main() {
 	}
 
 	store := newStore(*dataDir)
-	srv := &http.Server{Handler: newHandler(store, addr), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second}
+	var up *updater
+	up = newUpdater(func() {
+		srv.Close() // libera el puerto para el programa nuevo
+		if err := up.startNew([]string{"-no-open", "-port", strconv.Itoa(*port), "-data", *dataDir}); err != nil {
+			fmt.Println("Actualizado, pero no se ha podido abrir solo. Vuelve a abrir el programa.")
+			fmt.Scanln()
+		}
+		os.Exit(0)
+	})
+	go up.cleanOld()
+	srv.Handler = newHandler(store, up, addr)
 
 	fmt.Println("==============================================")
-	fmt.Println("  TFT AYUDANTE en marcha:", url)
+	fmt.Println("  TFT AYUDANTE "+version+" en marcha:", url)
 	fmt.Println("  Deja esta ventana abierta mientras lo uses.")
 	fmt.Println("  Para cerrarlo, cierra esta ventana.")
 	fmt.Println("  Datos e imágenes:", *dataDir)
@@ -62,10 +74,13 @@ func main() {
 	if !*noOpen {
 		go openApp(url)
 	}
-	log.Fatal(srv.Serve(ln))
+	if err := srv.Serve(ln); err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	select {} // se está actualizando: termina cuando arranca el nuevo
 }
 
-func newHandler(store *store, addr string) http.Handler {
+func newHandler(store *store, up *updater, addr string) http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(webFS, "web")
 	static := http.FileServer(http.FS(sub))
@@ -76,6 +91,7 @@ func newHandler(store *store, addr string) http.Handler {
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"app": appID})
 	})
+	mux.HandleFunc("/api/update", up.serve)
 	mux.HandleFunc("/api/data/", store.serveData)
 	mux.HandleFunc("/img/", store.serveImage)
 	ai := newAI()
@@ -93,9 +109,9 @@ func newHandler(store *store, addr string) http.Handler {
 			http.Error(w, "host no permitido", http.StatusForbidden)
 			return
 		}
-		// Los POST guardan la clave o gastan saldo: otra web no puede enviar
+		// Los POST guardan la clave, gastan saldo o actualizan el programa: otra web no puede enviar
 		// JSON con esta cabecera sin permiso del servidor, que nunca lo da.
-		post := r.Method == http.MethodPost && r.Header.Get("X-TFT-Ayudante") == "1" && strings.HasPrefix(r.URL.Path, "/api/ai/")
+		post := r.Method == http.MethodPost && r.Header.Get("X-TFT-Ayudante") == "1" && (strings.HasPrefix(r.URL.Path, "/api/ai/") || r.URL.Path == "/api/update")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !post {
 			http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
 			return

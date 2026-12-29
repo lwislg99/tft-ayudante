@@ -17,10 +17,11 @@ Si Windows muestra un aviso azul: "Más información" > "Ejecutar de todas forma
 - Ventana flotante: se queda encima del juego si TFT está en modo sin bordes.
 
 Datos: MetaTFT. Se actualizan al abrir y cada hora.
+Programa: si hay una versión nueva sale un aviso arriba; pulsa «Actualizar programa».
 Si TFT está instalado en una carpeta poco habitual y sale "TFT cerrado", crea la
 variable de entorno LEAGUE_PATH con la carpeta de League of Legends.
 
 Para desarrolladores: go run .   |   node --test tests/core.test.mjs (con la app abierta)
-Compilar: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o dist/TFT-Ayudante.exe .
+Publicar una versión: sube `version` en update.go y ejecuta ./publicar.sh "qué cambia"
 
 No está avalado por Riot Games.
