@@ -1,0 +1,26 @@
+TFT AYUDANTE
+
+Abrir (Windows): doble clic en TFT-Ayudante.exe. No hay que instalar nada.
+Si Windows muestra un aviso azul: "Más información" > "Ejecutar de todas formas"
+(el programa no está firmado). Deja abierta la ventana negra mientras lo uses.
+
+- Comps: tier list con objetos, atributos y guía. "Copiar código" copia el equipo
+  para pegarlo en el planificador de equipo del juego.
+- Partida: apunta campeones, objetos y nivel; te dice a qué comps puedes ir y cómo.
+  Cuenta las copias de los campeones clave, los objetos, el nivel y el oro; un campeón
+  suelto casi no pesa. La probabilidad de tirada es aproximada: supone que nadie más
+  busca ese campeón. Las tablas de tienda son del Set 19 (ODDS en web/core.js) y hay
+  que ponerlas al día en cada set; mientras tanto, esa probabilidad no se enseña.
+  "Analizar mi partida" pregunta a Claude (hace falta una clave de la API, de pago).
+- Early: tableros para los primeros niveles y a qué comps llevan.
+- Creador: monta equipos, guárdalos y copia o pega códigos.
+- Ventana flotante: se queda encima del juego si TFT está en modo sin bordes.
+
+Datos: MetaTFT. Se actualizan al abrir y cada hora.
+Si TFT está instalado en una carpeta poco habitual y sale "TFT cerrado", crea la
+variable de entorno LEAGUE_PATH con la carpeta de League of Legends.
+
+Para desarrolladores: go run .   |   node --test tests/core.test.mjs (con la app abierta)
+Compilar: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -ldflags "-s -w" -o dist/TFT-Ayudante.exe .
+
+No está avalado por Riot Games.

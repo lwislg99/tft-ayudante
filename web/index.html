@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TFT Ayudante</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">TFT Ayudante <span id="set" class="muted"></span></div>
+  <nav id="nav" aria-label="Secciones">
+    <button data-view="comps">Comps</button>
+    <button data-view="game">Partida</button>
+    <button data-view="early">Early</button>
+    <button data-view="builder">Creador</button>
+    <button data-view="units">Campeones</button>
+    <button data-view="items">Objetos</button>
+    <button data-view="augments">Aumentos</button>
+  </nav>
+  <div class="tools">
+    <span id="client" class="client" role="status">TFT cerrado</span>
+    <label class="sr" for="lang">Idioma de los nombres</label>
+    <select id="lang">
+      <option value="es_es">Español (España)</option>
+      <option value="es_mx">Español (Latinoamérica)</option>
+      <option value="en_us">Inglés</option>
+    </select>
+    <button id="refresh" class="btn">Actualizar</button>
+  </div>
+</header>
+<div id="notice" class="notice" hidden></div>
+<main id="main" tabindex="-1"><p class="loading">Descargando las comps del meta…</p></main>
+<footer class="foot">
+  <span id="source"></span>
+  TFT Ayudante no está avalado por Riot Games ni refleja sus opiniones. Teamfight Tactics es propiedad de Riot Games, Inc.
+</footer>
+<dialog id="dialog" closedby="any" aria-labelledby="dlg-title"></dialog>
+<div id="tip" popover="manual" role="tooltip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

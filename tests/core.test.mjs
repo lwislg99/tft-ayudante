@@ -1,0 +1,114 @@
+// Pruebas con datos reales descargados por el servidor local.
+// Uso: arranca la app y ejecuta  node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as core from '../web/core.js';
+
+const base = process.env.BASE || 'http://127.0.0.1:7719';
+const get = (p) => fetch(`${base}/api/data/${p}`).then((r) => { assert.equal(r.status, 200, p); return r.json(); });
+const comps = await get('comps');
+const lookup = await get(`lookup/${comps.tft_set}/es_es`);
+const model = core.buildModel(comps, lookup, await get('units'));
+const details = {};
+for (const c of model.comps.slice(0, 20)) details[c.id] = await get(`detail/${model.clusterId}/${c.id}`);
+
+test('todas las comps tienen nombre, campeones y builds conocidos', () => {
+  assert.ok(model.comps.length > 20);
+  for (const c of model.comps) {
+    assert.ok(c.name && c.units.length >= 4, c.id);
+    for (const b of c.builds) for (const i of b.items) assert.ok(model.items[i], i);
+  }
+});
+
+test('el código de equipo tiene el formato del juego y se puede volver a leer', () => {
+  for (const c of model.comps) {
+    const code = core.teamCode(model, c.units);
+    assert.match(code, /^02[0-9a-f]{30}TFTSet\d+$/);
+    assert.deepEqual(core.parseTeamCode(model, code).units.sort(), [...c.units].sort());
+  }
+  assert.ok(core.parseTeamCode(model, 'hola').error);
+  assert.ok(core.parseTeamCode(model, `02${'0'.repeat(30)}TFTSet1`).error);
+});
+
+test('las descripciones no dejan etiquetas sin sustituir', () => {
+  const all = [...Object.values(model.items), ...model.augments, ...Object.values(model.traits)];
+  assert.equal(all.filter((x) => /<|undefined|NaN/.test(x.desc)).length, 0);
+});
+
+test('tener las piezas de una comp la pone primera', () => {
+  const comp = model.comps[1];
+  const items = {};
+  for (const b of comp.builds) for (const i of b.items) items[i] = (items[i] || 0) + 1;
+  const r = core.recommend(model, details, { units: comp.units.map((id) => ({ id, star: 2 })), items, level: comp.units.length - 1 });
+  assert.equal(r[0].comp.id, comp.id);
+  assert.equal(r[0].missing.length, 0);
+  assert.ok(r[0].itemPlan.fit > 0.95);
+});
+
+test('no gasta el mismo componente dos veces', () => {
+  const comp = model.comps[0];
+  const recipe = model.items[comp.builds[0].items.find((i) => model.items[i].recipe)].recipe;
+  const items = {};
+  for (const c of recipe) items[c] = (items[c] || 0) + 1;
+  const p = core.planItems(model, comp, items);
+  assert.equal(p.craft.length, 1);
+  assert.deepEqual(p.left, {});
+});
+
+test('la transición sube de nivel y acaba en la comp final', () => {
+  for (const comp of model.comps.slice(0, 20)) {
+    const steps = core.transitionPlan(model, comp, details[comp.id], { units: [], level: 4 });
+    assert.deepEqual(steps.at(-1).units, comp.units);
+    for (let i = 1; i < steps.length; i++) assert.ok(steps[i].level > steps[i - 1].level);
+  }
+});
+
+test('la colocación no repite casilla', () => {
+  for (const comp of model.comps.slice(0, 20)) {
+    const cells = Object.values(core.placeUnits(model, comp.units, details[comp.id].positioning));
+    assert.equal(new Set(cells).size, comp.units.length);
+  }
+});
+
+test('hay tableros iniciales distintos para cada nivel', () => {
+  for (const L of [4, 5, 6]) {
+    const b = core.distinctBoards(core.earlyBoards(model, details, L).filter((x) => x.count >= 300), 10);
+    assert.ok(b.length >= 3, `nivel ${L}: ${b.length}`);
+  }
+});
+
+const draven = 'DA_Draven19';
+test('un solo campeón no decide: manda la fuerza de la comp', () => {
+  const r = core.recommend(model, details, { units: [{ id: draven, star: 1 }], items: {}, level: 4 });
+  assert.ok(core.evidence(model, { units: [{ id: draven, star: 1 }], items: {} }) < 0.2);
+  assert.equal(r[0].comp.tier, 'S');
+});
+
+test('más copias de un carry acercan su comp', () => {
+  const comp = model.comps.find((c) => c.stars.includes(c.carry));
+  const score = (star) => core.recommend(model, details, { units: [{ id: comp.carry, star }], items: {}, level: comp.reroll }, 99).find((r) => r.comp.id === comp.id).core[0].progress;
+  assert.ok(score(3) > score(2) && score(2) > score(1));
+});
+
+test('la probabilidad de tirada coincide con una simulación', () => {
+  if (model.set !== core.ODDS_SET) return;
+  // 3 copias de un coste 4 a nivel 8 con 60 de oro.
+  const id = Object.values(model.units).find((u) => u.playable && u.cost === 4 && !u.unlock).id;
+  const kinds = Object.values(model.units).filter((u) => u.playable && u.cost === 4 && !u.unlock).length;
+  let hits = 0;
+  const N = 40000;
+  for (let i = 0; i < N; i++) {
+    let left = 10; let bag = kinds * 10; let got = 0;
+    for (let s = 0; s < 24 * 5 && got < 3; s++) if (Math.random() < 0.3 * (left / bag)) { got++; left--; bag--; }
+    if (got === 3) hits++;
+  }
+  const p = core.hitChance(model, id, 0, 3, 8, 60);
+  assert.ok(Math.abs(p - hits / N) < 0.03, `${p} frente a ${hits / N}`);
+  assert.equal(core.hitChance(model, id, 3, 3, 8, 0), 1);
+  assert.equal(core.hitChance(model, id, 0, 3, 8, 10), 0);
+  assert.ok(core.hitChance(model, id, 0, 3, 8, 80) > p);
+});
+
+test('el plan B cambia de carry', () => {
+  for (const comp of model.comps.slice(0, 20)) for (const p of core.pivots(model, comp, { units: [], level: 6 })) assert.notEqual(p.comp.carry, comp.carry);
+});
