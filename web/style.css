@@ -48,8 +48,8 @@ main { flex: 1; width: 100%; max-width: 1480px; margin: 0 auto; padding: 20px; o
 .u img.p { display: block; width: var(--s, 48px); height: var(--s, 48px); object-fit: cover; border-radius: 6px; border: 2px solid var(--cc, var(--c1)); background: var(--panel2); }
 .u .nm { display: block; font-size: 11px; line-height: 1.25; margin-top: 3px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .u .st { position: absolute; top: -7px; left: 0; right: 0; font-size: 12px; line-height: 1; color: #ffd766; text-shadow: 0 0 3px #000, 0 0 3px #000; letter-spacing: -1px; }
-.u .its { display: flex; justify-content: center; gap: 1px; margin-top: -9px; position: relative; min-height: 17px; }
-.u .its img { width: min(17px, calc((var(--s, 48px) - 2px) / 3)); height: auto; aspect-ratio: 1; border-radius: 3px; border: 1px solid #000; }
+.u .its { --iw: min(20px, calc((var(--s, 48px) + 4px) / 3)); display: flex; justify-content: center; gap: 0; margin: -10px -3px 0; position: relative; min-height: 17px; }
+.u .its img { flex: none; width: var(--iw); height: var(--iw); border-radius: 3px; border: 1px solid #000; }
 .u.miss img.p { opacity: .38; filter: grayscale(.7); }
 .u.have img.p { box-shadow: 0 0 0 2px var(--good); }
 button.u:hover img.p { filter: brightness(1.2); }

@@ -159,7 +159,7 @@ function compRow(c) {
   const d = c.delta;
   return `<article class="comp"><div class="stack" style="gap:3px"><h3><button data-act="open" data-id="${c.id}">${esc(c.name)}</button></h3>
       <span class="small muted">${esc(c.style)}</span>${c.hero ? `<span class="small bad">Necesita el aumento «${esc(c.heroName)}»</span>` : ''}</div>
-    <div class="mid stack" style="gap:7px"><div class="units">${compUnits(c)}</div><div class="traits">${c.traits.slice(0, 7).map((t) => trait(t.id, t.min, t.style)).join('')}</div></div>
+    <div class="mid stack" style="gap:7px"><div class="units">${compUnits(c, { size: 56 })}</div><div class="traits">${c.traits.slice(0, 7).map((t) => trait(t.id, t.min, t.style)).join('')}</div></div>
     <div class="stats num"><div><b>${dec(c.avg)}</b><span>puesto medio</span></div><div><b>${pct(c.share, 1)}</b><span>popularidad</span></div>
       <span style="grid-column:1/-1" class="${d < -0.03 ? 'good' : d > 0.03 ? 'bad' : ''}">${d < -0.03 ? 'Mejorando' : d > 0.03 ? 'Empeorando' : 'Estable'} estos días</span></div>
     <div class="acts">${compActs(c)}<button class="btn" data-act="open" data-id="${c.id}">Ver guía</button></div></article>`;
